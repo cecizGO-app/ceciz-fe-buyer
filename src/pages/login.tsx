@@ -226,10 +226,6 @@ export function LoginPage() {
 
           <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">
-              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#ADC9EE] bg-white/90 px-3 py-1 text-xs font-bold text-[#3F6FB5] shadow-2xs backdrop-blur-xs">
-                <Sparkles className="size-3.5 text-[#3F6FB5]" />
-                <span>Koleksi K-Pop Lebih Tenang & Terpercaya</span>
-              </div>
               <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#1E3A66] sm:text-3xl">
                 Welcome to the neighborhood.
               </h2>
@@ -258,17 +254,13 @@ export function LoginPage() {
               <ShieldCheck className="size-4 shrink-0 text-[#1E6B4A]" />
               Akun Google digunakan aman untuk autentikasi data pesananmu
             </span>
-            <span className="hidden text-[#ADC9EE] sm:inline">·</span>
-            <span className="font-semibold text-[#3F6FB5]">
-              600+ Batch · 1k+ Paket · 300+ Testimoni
-            </span>
           </div>
         </div>
       </section>
 
       {/* Footer persis Lovable */}
       <footer className="border-t border-[#E3EAF4] px-5 py-5 text-center text-xs text-[#5B6B85]">
-        CECIZ GO ♡ Made for your collection.
+        CECIZ GO ♡ Made with lots of love.
       </footer>
     </main>
   );
