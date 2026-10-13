@@ -38,9 +38,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-[#F7FAFE] pb-24 lg:pb-0 text-[#1E3A66]">
       {/* Desktop Sidebar (Fixed Left) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[#E3EAF4] bg-[#FFFFFF] px-5 py-7 lg:flex lg:flex-col">
-        <Brand />
-        <nav className="mt-8 space-y-1.5">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[#E3EAF4] bg-[#FFFFFF] px-5 py-6 lg:flex lg:flex-col shadow-xs">
+        <div className="flex items-center justify-start pb-2">
+          <Brand />
+        </div>
+        <nav className="mt-6 space-y-1.5">
           {nav.map(({ label, to, icon: Icon }) => {
             const active = to === "/" ? path === "/" || path === "/dashboard" : path.startsWith(to);
             return (
@@ -48,28 +50,28 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={to}
                 to={to}
                 className={cn(
-                  "flex h-11 items-center gap-3 rounded-xl px-3 text-xs font-semibold transition-all",
+                  "flex h-12 items-center gap-3.5 rounded-xl px-3.5 text-sm font-bold transition-all",
                   active
-                    ? "bg-[#E2ECF9] text-[#1E3A66] border border-[#ADC9EE]"
+                    ? "bg-[#E2ECF9] text-[#1E3A66] border border-[#ADC9EE] shadow-xs"
                     : "text-[#5B6B85] hover:bg-[#F7FAFE] hover:text-[#1E3A66]"
                 )}
               >
-                <Icon className="size-4.5" />
+                <Icon className={cn("size-5", active ? "text-[#3F6FB5]" : "text-[#5B6B85]")} />
                 <span>{label}</span>
               </Link>
             );
           })}
         </nav>
         <div className="mt-auto rounded-2xl border border-[#CCDEF4] bg-[#FFF2D6]/40 p-4 text-xs">
-          <p className="font-bold text-[#7A4F00]">Butuh Bantuan CS?</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-[#5B6B85]">
+          <p className="font-bold text-[#7A4F00] text-sm">Butuh Bantuan CS?</p>
+          <p className="mt-1 text-xs leading-relaxed text-[#5B6B85]">
             Tim CS CECIZ GO siap membantu seputar pesanan dan pembayaran kamu.
           </p>
           <Button
             asChild
             variant="outline"
             size="sm"
-            className="mt-3 w-full border-[#CCDEF4] bg-[#FFFFFF] text-[#1E3A66] font-bold hover:bg-[#F7FAFE]"
+            className="mt-3 w-full border-[#CCDEF4] bg-[#FFFFFF] text-[#1E3A66] font-bold hover:bg-[#F7FAFE] text-xs h-9 cursor-pointer"
           >
             <Link to="/profile">Kontak CS</Link>
           </Button>
@@ -83,15 +85,26 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="lg:hidden">
               <Brand compact />
             </div>
-            <div className="hidden lg:block">
-              <span className="text-xs font-semibold text-[#5B6B85]">Buyer Portal · Official</span>
+            <div className="hidden lg:flex items-center gap-3">
+              <div className="inline-flex items-center gap-2 rounded-full border border-[#ADC9EE] bg-[#EBF3FC] px-3.5 py-1 text-xs font-bold text-[#1E3A66] shadow-xs">
+                <span className="relative flex size-2">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#3F6FB5] opacity-75" />
+                  <span className="relative inline-flex size-2 rounded-full bg-[#3F6FB5]" />
+                </span>
+                <span>House of K-Pop GO ♡</span>
+                <span className="text-[#86B0E6]">·</span>
+                <span className="text-[#3F6FB5] font-semibold">Buyer Hub</span>
+              </div>
+              <span className="text-xs font-medium text-[#5B6B85] hidden xl:inline">
+                ✨ Dashboard pesanan, tagihan tax & tracking paketmu
+              </span>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2.5">
               <Button
                 variant="ghost"
                 size="icon"
                 asChild
-                className="relative text-[#1E3A66] hover:bg-[#EEF1F6]"
+                className="relative text-[#1E3A66] hover:bg-[#EEF1F6] size-9.5 rounded-xl cursor-pointer"
                 aria-label="Notifications"
               >
                 <Link to="/notifications">
@@ -101,7 +114,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Button>
               <Link
                 to="/profile"
-                className="grid size-9 place-items-center rounded-full bg-[#FFF2D6] text-xs font-bold text-[#7A4F00] transition-transform hover:scale-105 border border-[#F6D28A]"
+                className="grid size-9.5 place-items-center rounded-xl bg-[#FFF2D6] text-xs font-extrabold text-[#7A4F00] transition-transform hover:scale-105 border border-[#F6D28A] shadow-xs"
               >
                 NA
               </Link>
@@ -294,8 +307,8 @@ export function SummaryIcon({
   };
   const Icon = M[type];
   return (
-    <span className="grid size-10 place-items-center rounded-xl bg-[#E2ECF9] text-[#1E3A66]">
-      <Icon className="size-5" />
+    <span className="grid size-12 place-items-center rounded-2xl bg-[#E2ECF9] text-[#3F6FB5] shadow-2xs">
+      <Icon className="size-6" />
     </span>
   );
 }

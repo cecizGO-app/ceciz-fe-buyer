@@ -50,7 +50,7 @@ export function StoryCarousel({
           key={i}
           hidden={i !== index}
           aria-label={`${i + 1} / ${slides.length}`}
-          className="story-enter"
+          className="story-enter h-full w-full"
         >
           {slide}
         </div>

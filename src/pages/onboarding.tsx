@@ -10,7 +10,7 @@ import { useBuyer } from "@/context/buyer-context";
 type Step = "form" | "waiting" | "approved";
 
 export function OnboardingPage() {
-  const { updateProfile } = useBuyer();
+  const { updateProfile, loginAsDemo } = useBuyer();
   const [step, setStep] = useState<Step>("form");
   const [form, setForm] = useState({ dn: "Naya Azzahra", lineId: "naya_kpop", group: "GO 1" });
   const valid = form.dn.trim() && form.lineId.trim() && form.group;
@@ -30,7 +30,12 @@ export function OnboardingPage() {
   };
 
   const handleSimulateApprove = () => {
+    loginAsDemo();
     updateProfile({
+      name: form.dn || "Naya Azzahra",
+      lineDn: form.dn || "Naya Azzahra",
+      lineId: form.lineId || "naya_kpop",
+      selectedGo: (form.group as "GO 1" | "GO 2") || "GO 1",
       onboardingStatus: "approved",
     });
     setStep("approved");

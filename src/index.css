@@ -201,8 +201,71 @@
   }
 }
 
+/* Consistent Landing Carousel Story Heights */
+.public-carousel {
+  height: 520px;
+  min-height: 520px;
+}
+
+.public-story {
+  height: 520px;
+  min-height: 520px;
+  max-height: 520px;
+  display: flex;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .public-carousel {
+    height: 560px;
+    min-height: 560px;
+  }
+  .public-story {
+    height: 560px;
+    min-height: 560px;
+    max-height: 560px;
+  }
+}
+
+.public-photo-scrim {
+  background: linear-gradient(
+    90deg,
+    #F7FAFE 0%,
+    rgba(247, 250, 254, 0.96) 42%,
+    rgba(247, 250, 254, 0.45) 75%,
+    transparent 100%
+  );
+}
+
+@media (max-width: 640px) {
+  .public-photo-scrim {
+    background: rgba(247, 250, 254, 0.94);
+  }
+}
+
+.story-enter {
+  animation: story-enter 450ms ease-out;
+  height: 100%;
+  width: 100%;
+}
+
+@keyframes story-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .merch-marquee {
+  .merch-marquee,
+  .story-enter {
     animation: none;
   }
 }

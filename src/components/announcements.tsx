@@ -31,7 +31,7 @@ export function Announcements() {
         label="Pengumuman CECIZ"
         className="mb-4 rounded-xl bg-primary-soft"
         slides={[
-          <div className="flex min-h-52 items-center gap-5 px-5 pb-16 pt-6 sm:px-7" key="slide-1">
+          <div className="flex min-h-56 h-56 items-center gap-5 px-5 pb-14 pt-4 sm:px-7" key="slide-1">
             <ClipboardList className="hidden size-16 shrink-0 text-primary-deep sm:block" />
             <div>
               <p className="text-xs font-bold uppercase text-primary-deep">Before you checkout</p>
@@ -41,21 +41,25 @@ export function Announcements() {
               </p>
             </div>
           </div>,
-          <div className="min-h-52 bg-cream px-5 pb-16 pt-6 sm:px-7" key="slide-2">
-            <p className="text-xs font-bold uppercase text-cream-foreground">Checkout period</p>
-            <h3 className="mt-2 font-display text-xl font-bold">Jangan lewatkan periode CO kamu</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {config.starts} — {config.ends} · WIB
-            </p>
-            <p className="mt-2 text-sm">Link mengikuti jadwal buka / tutup dari admin.</p>
+          <div className="flex min-h-56 h-56 items-center bg-cream px-5 pb-14 pt-4 sm:px-7" key="slide-2">
+            <div>
+              <p className="text-xs font-bold uppercase text-cream-foreground">Checkout period</p>
+              <h3 className="mt-2 font-display text-xl font-bold">Jangan lewatkan periode CO kamu</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                {config.starts} — {config.ends} · WIB
+              </p>
+              <p className="mt-2 text-sm text-foreground">Link mengikuti jadwal buka / tutup dari admin.</p>
+            </div>
           </div>,
-          <div className="min-h-52 bg-sky-soft px-5 pb-16 pt-6 sm:px-7" key="slide-3">
-            <p className="text-xs font-bold uppercase text-primary-deep">Buyer stories · contoh</p>
-            <Quote className="mt-3 size-7 text-primary-deep" />
-            <h3 className="mt-2 font-display text-xl font-bold">[Testimoni buyer CECIZ]</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              [Foto paket, ulasan asli, dan nama buyer dengan izin]
-            </p>
+          <div className="flex min-h-56 h-56 items-center bg-sky-soft px-5 pb-14 pt-4 sm:px-7" key="slide-3">
+            <div>
+              <p className="text-xs font-bold uppercase text-primary-deep">Buyer stories · contoh</p>
+              <Quote className="mt-2 size-7 text-primary-deep" />
+              <h3 className="mt-2 font-display text-xl font-bold">[Testimoni buyer CECIZ]</h3>
+              <p className="mt-2 text-sm text-muted-foreground">
+                [Foto paket, ulasan asli, dan nama buyer dengan izin]
+              </p>
+            </div>
           </div>,
         ]}
       />
