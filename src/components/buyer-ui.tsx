@@ -212,14 +212,17 @@ const statusStyles: Record<string, string> = {
 
 export function StatusBadge({
   status,
+  className,
 }: {
   status: OrderStatus | PaymentStatus | string;
+  className?: string;
 }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-semibold transition-colors",
-        statusStyles[status] ?? "bg-[#EEF1F6] text-[#4A5A74] border border-[#D5DCE8]"
+        "inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] sm:text-xs font-semibold leading-normal transition-colors",
+        statusStyles[status] ?? "bg-[#EEF1F6] text-[#4A5A74] border border-[#D5DCE8]",
+        className
       )}
     >
       {status}

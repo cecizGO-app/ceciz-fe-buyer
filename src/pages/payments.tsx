@@ -142,20 +142,24 @@ export function PaymentsPage() {
           <div className="space-y-3">
             {paymentHistory.map((p) => (
               <article
-                className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 rounded-xl border border-border bg-card p-4 shadow-card"
+                className="flex items-center justify-between gap-3.5 rounded-xl border border-border bg-card p-4 shadow-card"
                 key={`${p.batch}-${p.type}-${p.date}`}
               >
-                <span className="grid size-10 place-items-center rounded-xl bg-primary-soft text-primary-deep">
-                  <WalletCards className="size-5" />
-                </span>
-                <div className="min-w-0">
-                  <p className="font-semibold text-foreground">{p.type}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {p.date} · {p.batch} · {p.method}
-                  </p>
-                  <p className="mt-2 font-display font-bold text-foreground">{p.amount}</p>
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary-deep">
+                    <WalletCards className="size-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-foreground truncate">{p.type}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {p.date} · {p.batch} · {p.method}
+                    </p>
+                    <p className="mt-1 font-display font-bold text-foreground">{p.amount}</p>
+                  </div>
                 </div>
-                <StatusBadge status={p.status} />
+                <div className="shrink-0">
+                  <StatusBadge status={p.status} />
+                </div>
               </article>
             ))}
           </div>

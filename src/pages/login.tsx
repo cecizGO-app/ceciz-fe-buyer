@@ -168,43 +168,102 @@ export function LoginPage() {
       {/* Public Stats persis Lovable */}
       <PublicStats />
 
-      {/* Marquee Ribbon persis Lovable */}
-      <section className="overflow-hidden bg-[#E2ECF9] py-4" aria-hidden="true">
-        <div className="merch-marquee flex w-max gap-10 text-sm font-bold text-primary-deep">
-          {Array.from({ length: 4 }, (_, i) => (
-            <span key={i}>BOYNEXTDOOR ♡ ALBUMS ♡ PHOTOCARDS ♡ OFFICIAL MD ♡ CECIZ GO ♡</span>
-          ))}
+      {/* Marquee Ribbon — continuous seamless loop */}
+      <section className="overflow-hidden border-y border-[#ADC9EE]/45 bg-[#E2ECF9] py-3.5 select-none" aria-hidden="true">
+        <div className="merch-marquee flex items-center">
+          {/* Dual track for 100% continuous infinite loop */}
+          <div className="flex shrink-0 items-center gap-5 pr-5 text-sm font-bold text-primary-deep tracking-wide">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <span key={`a-${i}`} className="inline-flex items-center gap-5 whitespace-nowrap">
+                <span>BOYNEXTDOOR</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+                <span>ALBUMS</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+                <span>PHOTOCARDS</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+                <span>OFFICIAL MD</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+                <span>CECIZ GO</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+              </span>
+            ))}
+          </div>
+          <div className="flex shrink-0 items-center gap-5 pr-5 text-sm font-bold text-primary-deep tracking-wide">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <span key={`b-${i}`} className="inline-flex items-center gap-5 whitespace-nowrap">
+                <span>BOYNEXTDOOR</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+                <span>ALBUMS</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+                <span>PHOTOCARDS</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+                <span>OFFICIAL MD</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+                <span>CECIZ GO</span>
+                <span className="text-[#3F6FB5]/70 text-xs">♡</span>
+              </span>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Welcome Neighborhood Section persis Lovable */}
-      <section className="mx-auto max-w-6xl px-5 py-10 sm:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-5">
-          <div>
-            <h2 className="font-display text-2xl font-bold text-foreground">
-              Welcome to the neighborhood.
-            </h2>
-            <p className="mt-2 text-sm text-[#5B6B85]">
-              Satu tempat untuk order, pembayaran, dan kabar paketmu.
-            </p>
+      {/* Welcome Neighborhood Section — Enhanced Aesthetic Surface */}
+      <section className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
+        <div className="relative overflow-hidden rounded-3xl border border-[#CCDEF4] bg-gradient-to-br from-[#FFFFFF] via-[#F4F8FD] to-[#E6F0FC] p-7 shadow-[0_4px_24px_rgba(41,69,106,0.06)] sm:p-10">
+          {/* Gentle ambient decorative lighting */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-16 size-72 rounded-full bg-[#86B0E6]/25 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-16 -left-16 size-72 rounded-full bg-[#FFF2D6]/50 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(#3F6FB5_1px,transparent_1px)] [background-size:24px_24px] opacity-[0.035]"
+          />
+
+          <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-2xl">
+              <div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#ADC9EE] bg-white/90 px-3 py-1 text-xs font-bold text-[#3F6FB5] shadow-2xs backdrop-blur-xs">
+                <Sparkles className="size-3.5 text-[#3F6FB5]" />
+                <span>Koleksi K-Pop Lebih Tenang & Terpercaya</span>
+              </div>
+              <h2 className="font-display text-2xl font-extrabold tracking-tight text-[#1E3A66] sm:text-3xl">
+                Welcome to the neighborhood.
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#5B6B85] sm:text-base">
+                Satu portal terpusat untuk pantau pesanan group order, invoice tax transparan, dan
+                live status paketmu hingga sampai ke tanganmu.
+              </p>
+            </div>
+
+            <div className="relative z-10 flex shrink-0 items-center gap-3">
+              <Button
+                asChild
+                size="lg"
+                className="h-12 cursor-pointer bg-[#3F6FB5] px-6 text-sm font-bold text-white shadow-md transition-all hover:bg-[#2F5C9E] hover:shadow-lg"
+              >
+                <Link to="/register">
+                  <GoogleIcon />
+                  <span>Continue with Google</span>
+                </Link>
+              </Button>
+            </div>
           </div>
-          <div className="flex items-center gap-3">
-            <Button
-              asChild
-              size="lg"
-              className="bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
-            >
-              <Link to="/register">
-                <GoogleIcon />
-                <span>Continue with Google</span>
-              </Link>
-            </Button>
+
+          <div className="relative z-10 mt-6 flex flex-wrap items-center gap-3 border-t border-[#CCDEF4]/60 pt-4 text-xs font-medium text-[#5B6B85]">
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="size-4 shrink-0 text-[#1E6B4A]" />
+              Akun Google digunakan aman untuk autentikasi data pesananmu
+            </span>
+            <span className="hidden text-[#ADC9EE] sm:inline">·</span>
+            <span className="font-semibold text-[#3F6FB5]">
+              600+ Batch · 1k+ Paket · 300+ Testimoni
+            </span>
           </div>
         </div>
-        <p className="mt-6 flex items-center gap-2 text-xs text-[#5B6B85]">
-          <ShieldCheck className="size-4 shrink-0 text-[#1E6B4A]" />
-          Akun Google digunakan untuk mengakses pesanan GO kamu.
-        </p>
       </section>
 
       {/* Footer persis Lovable */}

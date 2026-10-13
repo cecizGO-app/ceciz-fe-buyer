@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +13,6 @@ export function StoryCarousel({
   className?: string;
 }) {
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(true);
   const [hovered, setHovered] = useState(false);
   const [touch, setTouch] = useState<number | null>(null);
 
@@ -21,11 +20,11 @@ export function StoryCarousel({
     setIndex((i) => (i + direction + slides.length) % slides.length);
 
   useEffect(() => {
-    if (!playing || hovered || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (hovered || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
       return;
     const timer = window.setInterval(() => setIndex((i) => (i + 1) % slides.length), 6500);
     return () => window.clearInterval(timer);
-  }, [playing, hovered, slides.length]);
+  }, [hovered, slides.length]);
 
   return (
     <section
@@ -59,7 +58,7 @@ export function StoryCarousel({
         <Button
           size="icon"
           variant="secondary"
-          className="size-8"
+          className="size-8 cursor-pointer"
           aria-label="Slide sebelumnya"
           onClick={() => next(-1)}
         >
@@ -70,7 +69,7 @@ export function StoryCarousel({
             key={i}
             variant="ghost"
             size="icon"
-            className="size-7"
+            className="size-7 cursor-pointer"
             aria-label={`Buka slide ${i + 1}`}
             aria-pressed={index === i}
             onClick={() => setIndex(i)}
@@ -86,20 +85,11 @@ export function StoryCarousel({
         <Button
           size="icon"
           variant="secondary"
-          className="size-8"
+          className="size-8 cursor-pointer"
           aria-label="Slide berikutnya"
           onClick={() => next(1)}
         >
           <ChevronRight className="size-4" />
-        </Button>
-        <Button
-          size="icon"
-          variant="secondary"
-          className="size-8"
-          aria-label={playing ? "Jeda slide" : "Putar slide"}
-          onClick={() => setPlaying((p) => !p)}
-        >
-          {playing ? <Pause className="size-3" /> : <Play className="size-3" />}
         </Button>
       </div>
     </section>

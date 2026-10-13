@@ -20,19 +20,11 @@ export function DashboardPage() {
       {/* 4 KPI Summary Cards */}
       <section className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
         {[
-          [
-            String(active.length),
-            "Active orders",
-            "orders",
-            "Sedang berjalan",
-            "bg-[#EBF3FC] text-[#1E3A66]",
-          ],
+          [String(active.length), "Active orders", "orders"],
           [
             String(bills.filter((b) => b.status === "Unpaid" || b.status === "Overdue").length),
             "Payments",
             "payment",
-            "Perlu diselesaikan",
-            "bg-[#FFF2D6] text-[#7A4F00]",
           ],
           [
             String(
@@ -42,33 +34,22 @@ export function DashboardPage() {
             ),
             "Batch arrived",
             "shipment",
-            "Tiba di gudang",
-            "bg-[#DDF4E8] text-[#1E6B4A]",
           ],
-          [
-            String(notifications.filter((n) => n.unread).length),
-            "New updates",
-            "updates",
-            "Pemberitahuan baru",
-            "bg-[#EBF3FC] text-[#3F6FB5]",
-          ],
-        ].map(([v, l, t, badgeText, badgeColor]) => (
+          [String(notifications.filter((n) => n.unread).length), "New updates", "updates"],
+        ].map(([v, l, t]) => (
           <div
             key={l}
-            className="group rounded-2xl border border-[#E3EAF4] bg-white p-5 sm:p-6 shadow-[0_2px_8px_rgba(41,69,106,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ADC9EE] hover:shadow-[0_8px_24px_rgba(41,69,106,0.12)]"
+            className="group flex flex-col justify-between rounded-2xl border border-[#E3EAF4] bg-white p-5 sm:p-6 shadow-[0_2px_8px_rgba(41,69,106,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ADC9EE] hover:shadow-[0_8px_24px_rgba(41,69,106,0.12)]"
           >
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center justify-between">
               <SummaryIcon type={t as "orders" | "payment" | "shipment" | "updates"} />
-              <span
-                className={`hidden sm:inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badgeColor}`}
-              >
-                {badgeText}
+              <span className="font-display text-3xl sm:text-4xl font-extrabold text-[#1E3A66] tracking-tight">
+                {v}
               </span>
             </div>
-            <p className="mt-4 font-display text-3xl sm:text-4xl font-extrabold text-[#1E3A66] tracking-tight">
-              {v}
+            <p className="mt-4 text-sm sm:text-[15px] font-bold text-[#5B6B85] text-left">
+              {l}
             </p>
-            <p className="mt-1 text-sm sm:text-[15px] font-bold text-[#5B6B85]">{l}</p>
           </div>
         ))}
       </section>

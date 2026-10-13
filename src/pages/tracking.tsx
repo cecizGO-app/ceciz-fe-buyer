@@ -1,13 +1,103 @@
 import { useState } from "react";
-import { Check, LockKeyhole, MapPin, Package, Truck } from "lucide-react";
+import { Check, ChevronRight, LockKeyhole, MapPin, Package, Truck } from "lucide-react";
 import { AppShell, PageHeader, StatusBadge } from "@/components/buyer-ui";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { orders, trackingStages } from "@/lib/mock-data";
+
+function ShipmentJourneyContent({
+  shipment,
+  current,
+}: {
+  shipment: (typeof orders)[number];
+  current: number;
+}) {
+  return (
+    <div className="overflow-hidden rounded-xl">
+      <div className="bg-sky-soft p-5 sm:p-6 rounded-t-xl">
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 place-items-center rounded-xl bg-surface/80 text-primary-deep shadow-2xs">
+            <Truck className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase text-primary-deep">{shipment.batch}</p>
+            <h2 className="font-display text-base sm:text-lg font-bold text-foreground truncate">
+              {shipment.item}
+            </h2>
+          </div>
+        </div>
+        <div className="mt-4 rounded-lg bg-surface/80 p-3">
+          <p className="text-xs text-muted-foreground">Nomor Resi / Tracking</p>
+          <p className="mt-0.5 font-mono text-sm font-bold text-foreground">
+            CECIZ-{shipment.batch}-ID
+          </p>
+        </div>
+      </div>
+
+      <div className="p-5 sm:p-6 bg-card rounded-b-xl border border-t-0 border-border">
+        <h3 className="font-display font-bold text-foreground">Shipment journey</h3>
+        {/* 6 Stages Stepper */}
+        <div className="mt-6 grid grid-cols-6">
+          {trackingStages.map((s, i) => (
+            <div key={s} className="relative flex min-w-0 flex-col items-center text-center">
+              <div
+                className={`absolute left-0 right-0 top-3 h-0.5 ${
+                  i <= current ? "bg-primary" : "bg-border"
+                } ${i === 0 ? "left-1/2" : ""} ${i === 5 ? "right-1/2" : ""}`}
+              />
+              <span
+                className={`relative z-10 grid size-6 place-items-center rounded-full transition-colors ${
+                  i <= current
+                    ? "bg-primary text-primary-foreground"
+                    : "border-2 border-border bg-surface text-muted-foreground"
+                }`}
+              >
+                {i < current ? (
+                  <Check className="size-3" />
+                ) : i === current ? (
+                  <MapPin className="size-3" />
+                ) : (
+                  <Package className="size-3" />
+                )}
+              </span>
+              <span
+                className={`mt-2.5 text-[9px] sm:text-[10px] leading-tight break-words px-0.5 ${
+                  i === current ? "font-bold text-primary-deep" : "text-muted-foreground"
+                }`}
+              >
+                {s}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-7 rounded-xl border border-border p-4 bg-muted/40">
+          <div className="flex gap-3 items-center">
+            <MapPin className="size-5 shrink-0 text-primary-deep" />
+            <div>
+              <p className="font-bold text-foreground text-sm">{shipment.status}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Updated 17 Sep 2026, 14:32 WIB · Live dari Warehouse Hub
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function TrackingPage() {
   const shipments = orders.filter((o) =>
     ["Arrived Warehouse", "OTW Indonesia", "Arrived Indonesia"].includes(o.status)
   );
   const [selected, setSelected] = useState(shipments[1] ?? shipments[0]);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
   if (!selected) return null;
 
@@ -17,6 +107,11 @@ export function TrackingPage() {
       : selected.status === "OTW Indonesia"
       ? 2
       : 3;
+
+  const handleCardClick = (s: typeof selected) => {
+    setSelected(s);
+    setMobileDetailOpen(true);
+  };
 
   return (
     <AppShell>
@@ -38,7 +133,7 @@ export function TrackingPage() {
           {shipments.map((s) => (
             <button
               key={s.id}
-              onClick={() => setSelected(s)}
+              onClick={() => handleCardClick(s)}
               className={`w-full rounded-xl border bg-card p-4 text-left shadow-card cursor-pointer transition ${
                 selected.id === s.id
                   ? "border-primary ring-2 ring-primary/10"
@@ -46,89 +141,41 @@ export function TrackingPage() {
               }`}
             >
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <p className="font-display font-bold text-foreground">
                     {s.flag} {s.batch}
                   </p>
                   <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{s.item}</p>
                 </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-primary lg:hidden">Detail</span>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                </div>
+              </div>
+              <div className="mt-3 flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Status Paket</span>
                 <StatusBadge status={s.status} />
               </div>
             </button>
           ))}
         </div>
 
-        {/* Right Column: Selected Shipment Journey */}
-        <section className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
-          <div className="bg-sky-soft p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <span className="grid size-11 place-items-center rounded-xl bg-surface/80 text-primary-deep">
-                <Truck className="size-5" />
-              </span>
-              <div>
-                <p className="text-xs font-bold uppercase text-primary-deep">{selected.batch}</p>
-                <h2 className="font-display text-lg font-bold text-foreground">{selected.item}</h2>
-              </div>
-            </div>
-            <div className="mt-4 rounded-lg bg-surface/70 p-3">
-              <p className="text-xs text-muted-foreground">Resi</p>
-              <p className="mt-0.5 font-mono text-sm font-semibold text-foreground">
-                CECIZ-{selected.batch}-ID
-              </p>
-            </div>
-          </div>
-
-          <div className="p-5 sm:p-7">
-            <h3 className="font-display font-bold text-foreground">Shipment journey</h3>
-            {/* 6 Stages Stepper persis Lovable */}
-            <div className="mt-6 grid grid-cols-6">
-              {trackingStages.map((s, i) => (
-                <div key={s} className="relative flex min-w-0 flex-col items-center text-center">
-                  <div
-                    className={`absolute left-0 right-0 top-3 h-0.5 ${
-                      i <= current ? "bg-primary" : "bg-border"
-                    } ${i === 0 ? "left-1/2" : ""} ${i === 5 ? "right-1/2" : ""}`}
-                  />
-                  <span
-                    className={`relative z-10 grid size-6 place-items-center rounded-full transition-colors ${
-                      i <= current
-                        ? "bg-primary text-primary-foreground"
-                        : "border-2 border-border bg-surface text-muted-foreground"
-                    }`}
-                  >
-                    {i < current ? (
-                      <Check className="size-3" />
-                    ) : i === current ? (
-                      <MapPin className="size-3" />
-                    ) : (
-                      <Package className="size-3" />
-                    )}
-                  </span>
-                  <span
-                    className={`mt-3 hidden text-[10px] leading-tight sm:block ${
-                      i === current ? "font-bold text-primary-deep" : "text-muted-foreground"
-                    }`}
-                  >
-                    {s}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-8 rounded-xl border border-border p-4">
-              <div className="flex gap-3">
-                <MapPin className="size-5 shrink-0 text-primary-deep" />
-                <div>
-                  <p className="font-semibold text-foreground">{selected.status}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Updated 17 Sep 2026, 14:32 WIB
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+        {/* Right Column: Desktop View Only */}
+        <section className="hidden lg:block overflow-hidden rounded-xl border border-border bg-card shadow-card">
+          <ShipmentJourneyContent shipment={selected} current={current} />
         </section>
       </div>
+
+      {/* Mobile Pop-up Detail Modal */}
+      <Dialog open={mobileDetailOpen} onOpenChange={setMobileDetailOpen}>
+        <DialogContent className="max-w-md rounded-2xl p-4 sm:p-6 border border-[#CCDEF4] shadow-[0_12px_40px_rgba(41,69,106,0.18)] max-h-[90vh] overflow-y-auto">
+          <DialogHeader className="sr-only">
+            <DialogTitle>Shipment Detail {selected.batch}</DialogTitle>
+            <DialogDescription>Live progress tracking untuk {selected.item}</DialogDescription>
+          </DialogHeader>
+          <ShipmentJourneyContent shipment={selected} current={current} />
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 }
