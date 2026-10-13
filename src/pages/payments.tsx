@@ -1,0 +1,168 @@
+import { useState } from "react";
+import { Boxes, ChevronDown, Receipt, WalletCards } from "lucide-react";
+import { AppShell, PageHeader, StatusBadge } from "@/components/buyer-ui";
+import { PayDialog } from "@/components/pay-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { bills, paymentHistory } from "@/lib/mock-data";
+import { cn } from "@/lib/utils";
+
+function BillCard({
+  bill,
+  submitted,
+  onSubmitted,
+}: {
+  bill: (typeof bills)[number];
+  submitted: string[];
+  onSubmitted: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const status = submitted.includes(bill.id) ? ("Pending Verification" as const) : bill.status;
+  const isTax = bill.type === "Tax Payment";
+
+  return (
+    <article className="rounded-xl border border-border bg-card p-5 shadow-card">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 gap-3">
+          <span
+            className={cn(
+              "grid size-10 shrink-0 place-items-center rounded-xl",
+              isTax ? "bg-cream text-cream-foreground" : "bg-primary-soft text-primary-deep"
+            )}
+          >
+            {isTax ? <Receipt className="size-5" /> : <Boxes className="size-5" />}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-display font-bold text-foreground">{bill.id}</p>
+            <p className="mt-1 truncate text-sm text-muted-foreground">
+              {bill.flag} Batch {bill.batch} · {bill.country}
+            </p>
+            <Badge
+              className={cn(
+                "mt-2 border-0 px-2 py-0.5 text-[10px] font-bold shadow-none",
+                isTax ? "bg-cream text-cream-foreground" : "bg-lilac text-lilac-foreground"
+              )}
+            >
+              {bill.type}
+            </Badge>
+          </div>
+        </div>
+        <StatusBadge status={status} />
+      </div>
+
+      <div className="mt-5 grid grid-cols-2 gap-4 border-y border-border py-4 text-sm">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">{isTax ? "Tax amount" : "Batch total"}</p>
+          <p className="mt-1 truncate font-bold text-foreground">{bill.total}</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted-foreground">Deadline</p>
+          <p className="mt-1 font-bold text-foreground">{bill.due}</p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        className="mt-4 flex w-full items-center justify-between text-sm font-semibold cursor-pointer text-foreground"
+        onClick={() => setOpen(!open)}
+      >
+        <span>View Breakdown</span>
+        <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
+      </button>
+
+      {open && (
+        <div className="mt-3 rounded-lg bg-muted p-4 text-sm">
+          {bill.breakdown.map((row) => (
+            <div className="flex justify-between gap-4 py-1" key={row.label}>
+              <span className="text-muted-foreground">{row.label}</span>
+              <strong className="max-w-[60%] text-right font-semibold text-foreground">
+                {row.value}
+              </strong>
+            </div>
+          ))}
+          <div className="mt-3 flex justify-between border-t border-border pt-3">
+            <span className="font-semibold text-foreground">Total</span>
+            <strong className="text-foreground">{bill.total}</strong>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            {isTax
+              ? "This is the final amount assigned to your items for this batch."
+              : "This is the final amount for your items in this batch."}
+          </p>
+        </div>
+      )}
+
+      {(status === "Unpaid" || status === "Overdue") && (
+        <div className="mt-4">
+          <PayDialog
+            total={bill.total}
+            label={isTax ? "Upload Tax Payment" : "Upload Payment Proof"}
+            title={isTax ? "Pay tax bill" : "Pay batch bill"}
+            onClosed={onSubmitted}
+          />
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function PaymentsPage() {
+  const [submitted, setSubmitted] = useState<string[]>([]);
+  const outstanding = bills.filter((b) => b.status !== "Paid" && !submitted.includes(b.id)).length;
+
+  return (
+    <AppShell>
+      <PageHeader
+        title="Payments"
+        description="All your batch and tax bills in one place, plus every payment you submitted."
+      />
+      <Tabs defaultValue="bills">
+        <TabsList className="mb-5 grid h-11 w-full grid-cols-2 sm:w-80">
+          <TabsTrigger value="bills" className="font-bold">Bills</TabsTrigger>
+          <TabsTrigger value="history" className="font-bold">Payment history</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="bills" className="space-y-3">
+          <p className="text-sm text-muted-foreground">
+            {outstanding > 0
+              ? `${outstanding} bill${outstanding > 1 ? "s" : ""} waiting for your payment proof.`
+              : "All bills are paid. Nice work!"}
+          </p>
+          {bills.map((bill) => (
+            <BillCard
+              key={bill.id}
+              bill={bill}
+              submitted={submitted}
+              onSubmitted={() => setSubmitted((s) => [...s, bill.id])}
+            />
+          ))}
+        </TabsContent>
+
+        <TabsContent value="history">
+          <div className="space-y-3">
+            {paymentHistory.map((p) => (
+              <article
+                className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-3 rounded-xl border border-border bg-card p-4 shadow-card"
+                key={`${p.batch}-${p.type}-${p.date}`}
+              >
+                <span className="grid size-10 place-items-center rounded-xl bg-primary-soft text-primary-deep">
+                  <WalletCards className="size-5" />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-semibold text-foreground">{p.type}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {p.date} · {p.batch} · {p.method}
+                  </p>
+                  <p className="mt-2 font-display font-bold text-foreground">{p.amount}</p>
+                </div>
+                <StatusBadge status={p.status} />
+              </article>
+            ))}
+          </div>
+        </TabsContent>
+      </Tabs>
+    </AppShell>
+  );
+}
+
+export default PaymentsPage;
