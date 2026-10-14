@@ -17,6 +17,8 @@ import type {
 interface BuyerContextType {
   profile: BuyerProfile;
   isLoggedIn: boolean;
+  theme: "light" | "dark";
+  language: "id" | "en";
   orders: Order[];
   taxBills: TaxBill[];
   paymentRecords: PaymentRecord[];
@@ -26,6 +28,9 @@ interface BuyerContextType {
   isUploadModalOpen: boolean;
   isOrderDetailModalOpen: boolean;
   toastMessage: string | null;
+  toggleTheme: () => void;
+  setTheme: (theme: "light" | "dark") => void;
+  setLanguage: (lang: "id" | "en") => void;
   loginAsDemo: () => void;
   logout: () => void;
   submitOnboarding: (data: { lineDn: string; lineId: string; selectedGo: "GO 1" | "GO 2" }) => void;
@@ -44,6 +49,33 @@ interface BuyerContextType {
 const BuyerContext = React.createContext<BuyerContextType | undefined>(undefined);
 
 export function BuyerProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setTheme] = React.useState<"light" | "dark">(() => {
+    const saved = localStorage.getItem("ceciz_theme");
+    return saved === "dark" || saved === "light" ? saved : "light";
+  });
+
+  const [language, setLanguage] = React.useState<"id" | "en">(() => {
+    const saved = localStorage.getItem("ceciz_lang");
+    return saved === "en" || saved === "id" ? saved : "id";
+  });
+
+  React.useEffect(() => {
+    localStorage.setItem("ceciz_theme", theme);
+    if (theme === "dark") {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  }, [theme]);
+
+  React.useEffect(() => {
+    localStorage.setItem("ceciz_lang", language);
+  }, [language]);
+
+  const toggleTheme = React.useCallback(() => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  }, []);
+
   const [profile, setProfile] = React.useState<BuyerProfile>(() => {
     const saved = localStorage.getItem("ceciz_buyer_profile");
     if (saved) {
@@ -211,6 +243,8 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     () => ({
       profile,
       isLoggedIn,
+      theme,
+      language,
       orders,
       taxBills,
       paymentRecords,
@@ -220,6 +254,9 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       isUploadModalOpen,
       isOrderDetailModalOpen,
       toastMessage,
+      toggleTheme,
+      setTheme,
+      setLanguage,
       loginAsDemo,
       logout,
       submitOnboarding,
@@ -237,6 +274,8 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     [
       profile,
       isLoggedIn,
+      theme,
+      language,
       orders,
       taxBills,
       paymentRecords,
@@ -246,6 +285,9 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       isUploadModalOpen,
       isOrderDetailModalOpen,
       toastMessage,
+      toggleTheme,
+      setTheme,
+      setLanguage,
       loginAsDemo,
       logout,
       submitOnboarding,

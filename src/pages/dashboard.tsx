@@ -91,7 +91,7 @@ export function DashboardPage() {
             </span>
             <div className="min-w-0 flex-1">
               <span className="inline-block rounded-full bg-[#7A4F00]/10 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-[#7A4F00]">
-                Next payment
+                Deadline payment
               </span>
               <h3 className="mt-2 font-display text-xl font-extrabold text-[#1E3A66]">
                 Tax · CH-025

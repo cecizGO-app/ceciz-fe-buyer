@@ -5,12 +5,15 @@ import {
   ChevronRight,
   CircleDollarSign,
   FileText,
+  Globe,
   History,
   Home,
   Menu,
+  Moon,
   PackageCheck,
   ReceiptText,
   Search,
+  Sun,
   Truck,
   UserRound,
   WalletCards,
@@ -18,6 +21,7 @@ import {
 import type { ReactNode } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
+import { useBuyer } from "@/context/buyer-context";
 import { cn } from "@/lib/utils";
 import type { OrderStatus, PaymentStatus } from "@/lib/mock-data";
 
@@ -34,11 +38,12 @@ const nav = [
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const path = location.pathname;
+  const { theme, toggleTheme, language, setLanguage } = useBuyer();
 
   return (
-    <div className="min-h-screen bg-[#F7FAFE] pb-24 lg:pb-0 text-[#1E3A66]">
+    <div className="min-h-screen bg-background pb-24 text-foreground transition-colors duration-200 lg:pb-0">
       {/* Desktop Sidebar (Fixed Left) */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-[#E3EAF4] bg-[#FFFFFF] px-5 py-6 lg:flex lg:flex-col shadow-xs">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-card px-5 py-6 lg:flex lg:flex-col shadow-xs transition-colors duration-200">
         <div className="flex items-center justify-start pb-2">
           <Brand />
         </div>
@@ -52,26 +57,26 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={cn(
                   "flex h-12 items-center gap-3.5 rounded-xl px-3.5 text-sm font-bold transition-all",
                   active
-                    ? "bg-[#E2ECF9] text-[#1E3A66] border border-[#ADC9EE] shadow-xs"
-                    : "text-[#5B6B85] hover:bg-[#F7FAFE] hover:text-[#1E3A66]"
+                    ? "bg-[#E2ECF9] dark:bg-primary/20 text-primary-deep dark:text-primary-foreground border border-[#ADC9EE] dark:border-primary/40 shadow-xs"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
-                <Icon className={cn("size-5", active ? "text-[#3F6FB5]" : "text-[#5B6B85]")} />
+                <Icon className={cn("size-5", active ? "text-primary" : "text-muted-foreground")} />
                 <span>{label}</span>
               </Link>
             );
           })}
         </nav>
-        <div className="mt-auto rounded-2xl border border-[#CCDEF4] bg-[#FFF2D6]/40 p-4 text-xs">
-          <p className="font-bold text-[#7A4F00] text-sm">Butuh Bantuan CS?</p>
-          <p className="mt-1 text-xs leading-relaxed text-[#5B6B85]">
+        <div className="mt-auto rounded-2xl border border-border bg-cream/40 p-4 text-xs">
+          <p className="font-bold text-cream-foreground text-sm">Butuh Bantuan CS?</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
             Tim CS CECIZ GO siap membantu seputar pesanan dan pembayaran kamu.
           </p>
           <Button
             asChild
             variant="outline"
             size="sm"
-            className="mt-3 w-full border-[#CCDEF4] bg-[#FFFFFF] text-[#1E3A66] font-bold hover:bg-[#F7FAFE] text-xs h-9 cursor-pointer"
+            className="mt-3 w-full border-border bg-card text-foreground font-bold hover:bg-muted text-xs h-9 cursor-pointer"
           >
             <Link to="/profile">Kontak CS</Link>
           </Button>
@@ -80,32 +85,63 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main Content Area */}
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 border-b border-[#E3EAF4] bg-[#FFFFFF]/90 backdrop-blur-xl">
+        <header className="sticky top-0 z-20 border-b border-border bg-card/90 backdrop-blur-xl transition-colors duration-200">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="lg:hidden">
               <Brand compact />
             </div>
             <div className="hidden lg:flex items-center gap-3">
-              <span className="inline-flex items-center rounded-full border border-[#ADC9EE] bg-[#EBF3FC] px-3.5 py-1 text-xs font-bold text-[#1E3A66]">
+              <span className="inline-flex items-center rounded-full border border-border bg-primary-soft px-3.5 py-1 text-xs font-bold text-foreground">
                 Buyer Portal
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-2">
+              {/* Language Switcher */}
+              <button
+                type="button"
+                onClick={() => setLanguage(language === "id" ? "en" : "id")}
+                className="flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 text-xs font-bold text-foreground hover:bg-muted transition-colors cursor-pointer"
+                title={language === "id" ? "Ganti ke Bahasa Inggris" : "Switch to Indonesian"}
+                aria-label="Ganti Bahasa"
+              >
+                <Globe className="size-3.5 text-primary" />
+                <span>{language.toUpperCase()}</span>
+              </button>
+
+              {/* Theme Toggle (Light / Dark) */}
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={toggleTheme}
+                className="size-9 rounded-xl text-foreground hover:bg-muted cursor-pointer"
+                title={theme === "dark" ? "Ganti ke Mode Terang" : "Ganti ke Mode Gelap"}
+                aria-label="Toggle theme"
+              >
+                {theme === "dark" ? (
+                  <Sun className="size-4.5 text-amber-400" />
+                ) : (
+                  <Moon className="size-4.5 text-foreground" />
+                )}
+              </Button>
+
+              {/* Notifications */}
               <Button
                 variant="ghost"
                 size="icon"
                 asChild
-                className="relative text-[#1E3A66] hover:bg-[#EEF1F6] size-9.5 rounded-xl cursor-pointer"
+                className="relative text-foreground hover:bg-muted size-9 rounded-xl cursor-pointer"
                 aria-label="Notifications"
               >
                 <Link to="/notifications">
-                  <Bell className="size-5" />
-                  <span className="absolute right-2 top-2 size-2 rounded-full bg-[#E53E3E] ring-2 ring-white" />
+                  <Bell className="size-4.5" />
+                  <span className="absolute right-2 top-2 size-2 rounded-full bg-[#E53E3E] ring-2 ring-card" />
                 </Link>
               </Button>
+
+              {/* Profile Avatar */}
               <Link
                 to="/profile"
-                className="grid size-9.5 place-items-center rounded-xl bg-[#FFF2D6] text-xs font-extrabold text-[#7A4F00] transition-transform hover:scale-105 border border-[#F6D28A] shadow-xs"
+                className="grid size-9 place-items-center rounded-xl bg-cream text-xs font-extrabold text-cream-foreground transition-transform hover:scale-105 border border-border shadow-xs"
               >
                 NA
               </Link>

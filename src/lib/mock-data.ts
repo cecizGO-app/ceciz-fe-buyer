@@ -444,6 +444,14 @@ export const bills: Bill[] = [
 
 export const paymentHistory = [
   {
+    date: "18 Sep 2026",
+    type: "Batch Payment",
+    batch: "CH-025",
+    amount: "Rp 685.000",
+    method: "BCA",
+    status: "Approved",
+  },
+  {
     date: "15 Sep 2026",
     type: "Batch Payment",
     batch: "KR-041",

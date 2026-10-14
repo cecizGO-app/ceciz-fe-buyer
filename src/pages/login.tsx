@@ -1,10 +1,9 @@
-import { Link, useNavigate } from "react-router";
-import { ArrowRight, Quote, ShieldCheck, Sparkles } from "lucide-react";
+import { Link } from "react-router";
+import { ArrowRight, Quote, ShieldCheck } from "lucide-react";
 import { StoryCarousel } from "@/components/story-carousel";
 import { PublicStats } from "@/components/public-stats";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
-import { useBuyer } from "@/context/buyer-context";
 import loginImage from "@/assets/ceciz-merch-showcase.jpg";
 
 function GoogleIcon() {
@@ -19,14 +18,6 @@ function GoogleIcon() {
 }
 
 export function LoginPage() {
-  const navigate = useNavigate();
-  const { loginAsDemo } = useBuyer();
-
-  const handleDirectDemo = () => {
-    loginAsDemo();
-    navigate("/");
-  };
-
   return (
     <main className="min-h-screen bg-background text-foreground antialiased">
       {/* Header persis Lovable */}
@@ -44,16 +35,6 @@ export function LoginPage() {
                 <GoogleIcon />
                 <span>Masuk Google</span>
               </Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleDirectDemo}
-              title="Akses cepat ke Dashboard tanpa registrasi ulang"
-              className="hidden sm:inline-flex text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
-            >
-              <Sparkles className="size-3.5 mr-1 text-[#3F6FB5]" />
-              Demo Buyer
             </Button>
           </div>
         </div>

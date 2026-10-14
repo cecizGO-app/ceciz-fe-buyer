@@ -108,37 +108,53 @@ function BillCard({
 
 export function PaymentsPage() {
   const [submitted, setSubmitted] = useState<string[]>([]);
-  const outstanding = bills.filter((b) => b.status !== "Paid" && !submitted.includes(b.id)).length;
+  const unpaidBills = bills.filter((b) => b.status !== "Paid" && !submitted.includes(b.id));
 
   return (
     <AppShell>
       <PageHeader
         title="Payments"
-        description="All your batch and tax bills in one place, plus every payment you submitted."
+        description="Semua tagihan batch dan tax kamu dalam satu tempat, serta riwayat pembayaran yang telah diselesaikan."
       />
-      <Tabs defaultValue="bills">
+      <Tabs defaultValue="bills" className="w-full">
         <TabsList className="mb-5 grid h-11 w-full grid-cols-2 sm:w-80">
-          <TabsTrigger value="bills" className="font-bold">Bills</TabsTrigger>
-          <TabsTrigger value="history" className="font-bold">Payment history</TabsTrigger>
+          <TabsTrigger value="bills" className="font-bold cursor-pointer">
+            Bills ({unpaidBills.length})
+          </TabsTrigger>
+          <TabsTrigger value="history" className="font-bold cursor-pointer">
+            Payment history ({paymentHistory.length})
+          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="bills" className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            {outstanding > 0
-              ? `${outstanding} bill${outstanding > 1 ? "s" : ""} waiting for your payment proof.`
-              : "All bills are paid. Nice work!"}
+        <TabsContent value="bills" className="space-y-3 mt-0 focus-visible:ring-0">
+          <p className="min-h-6 text-sm text-muted-foreground">
+            {unpaidBills.length > 0
+              ? `${unpaidBills.length} tagihan menunggu konfirmasi / pembayaran kamu.`
+              : "Semua tagihan sudah dibayar. Mantap!"}
           </p>
-          {bills.map((bill) => (
-            <BillCard
-              key={bill.id}
-              bill={bill}
-              submitted={submitted}
-              onSubmitted={() => setSubmitted((s) => [...s, bill.id])}
-            />
-          ))}
+          {unpaidBills.length > 0 ? (
+            unpaidBills.map((bill) => (
+              <BillCard
+                key={bill.id}
+                bill={bill}
+                submitted={submitted}
+                onSubmitted={() => setSubmitted((s) => [...s, bill.id])}
+              />
+            ))
+          ) : (
+            <div className="rounded-xl border border-dashed border-[#CCDEF4] bg-[#FFFFFF]/60 p-8 text-center">
+              <p className="font-bold text-[#1E3A66]">Tidak ada tagihan yang belum dibayar</p>
+              <p className="mt-1 text-xs text-[#5B6B85]">
+                Semua invoice telah lunas dan tercatat di riwayat pembayaran.
+              </p>
+            </div>
+          )}
         </TabsContent>
 
-        <TabsContent value="history">
+        <TabsContent value="history" className="space-y-3 mt-0 focus-visible:ring-0">
+          <p className="min-h-6 text-sm text-muted-foreground">
+            Daftar seluruh pembayaran batch & tax yang sudah terverifikasi dan disetujui.
+          </p>
           <div className="space-y-3">
             {paymentHistory.map((p) => (
               <article

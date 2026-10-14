@@ -82,7 +82,7 @@ function ShipmentJourneyContent({
             <div>
               <p className="font-bold text-foreground text-sm">{shipment.status}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Updated 17 Sep 2026, 14:32 WIB · Live dari Warehouse Hub
+                Updated 17 Sep 2026, 14:32 WIB
               </p>
             </div>
           </div>

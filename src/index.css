@@ -105,7 +105,55 @@
   --sidebar-border: #E3EAF4;
 }
 
+.dark {
+  --background: #0B1120;
+  --foreground: #F1F5F9;
+  --card: #131E32;
+  --card-foreground: #F8FAFC;
+  --popover: #131E32;
+  --popover-foreground: #F8FAFC;
+  --surface: #131E32;
+  --border: #233554;
+  --input: #233554;
+  --ring: #4F83CC;
+
+  --primary: #4F83CC;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #3F6FB5;
+  --primary-soft: #1E2E4A;
+  --primary-deep: #93C5FD;
+
+  --secondary: #1E2E4A;
+  --secondary-foreground: #E2E8F0;
+
+  --muted: #17243B;
+  --muted-foreground: #94A3B8;
+  --accent: #1E2E4A;
+  --accent-foreground: #F8FAFC;
+  --destructive: #F87171;
+  --destructive-foreground: #FFFFFF;
+
+  --cream: #3A2E12;
+  --cream-foreground: #FDE047;
+  --sky-soft: #16263F;
+  --mint: #064E3B;
+  --mint-foreground: #6EE7B7;
+  --peach: #450A0A;
+  --peach-foreground: #FCA5A5;
+  --lilac: #1E2E4A;
+  --lilac-foreground: #CBD5E1;
+
+  --sidebar: #0B1120;
+  --sidebar-foreground: #F1F5F9;
+  --sidebar-border: #233554;
+}
+
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+    overflow-y: scroll;
+  }
+
   * {
     border-color: var(--color-border);
   }
@@ -116,10 +164,11 @@
     font-family: var(--font-sans);
     letter-spacing: -0.01em;
     min-width: 320px;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    color: #1E3A66;
+    color: var(--color-foreground);
     font-weight: 700;
   }
 
