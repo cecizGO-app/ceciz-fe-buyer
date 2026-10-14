@@ -1,0 +1,159 @@
+import { useState } from "react";
+import { Link, useParams } from "react-router";
+import { ArrowLeft, Check, Circle, Truck } from "lucide-react";
+import { AppShell, PageHeader, StatusBadge } from "@/components/buyer-ui";
+import { Button } from "@/components/ui/button";
+import { orders } from "@/lib/mock-data";
+import { PayDialog } from "@/components/pay-dialog";
+
+const stages = [
+  "Order submitted",
+  "Payment confirmed",
+  "Seller process",
+  "Arrived warehouse",
+  "Shipping to Indonesia",
+  "Arrived Indonesia",
+  "Completed",
+];
+
+export function OrderDetailPage() {
+  const { orderId } = useParams();
+  const o = orders.find((x) => x.id === orderId) ?? orders[0];
+  const [pay, setPay] = useState(o.payment);
+
+  const current =
+    o.status === "Ordered"
+      ? 2
+      : o.status === "Arrived Warehouse"
+      ? 3
+      : o.status === "OTW Indonesia"
+      ? 4
+      : o.status === "Arrived Indonesia"
+      ? 5
+      : o.status === "Completed"
+      ? 6
+      : 1;
+
+  return (
+    <AppShell>
+      <Button asChild variant="ghost" size="sm" className="mb-4 -ml-2 font-bold">
+        <Link to="/orders">
+          <ArrowLeft className="size-4" />
+          Back to orders
+        </Link>
+      </Button>
+
+      <PageHeader
+        title={o.batch}
+        description={`${o.flag} ${o.country} group order`}
+        action={<StatusBadge status={o.status} />}
+      />
+
+      <div className="grid gap-5 lg:grid-cols-[1.3fr_.7fr]">
+        {/* Progress Stepper */}
+        <section className="rounded-xl border border-border bg-card p-5 shadow-card sm:p-6">
+          <h2 className="font-display text-lg font-bold text-foreground">Order progress</h2>
+          <div className="mt-6">
+            {stages.map((s, i) => (
+              <div key={s} className="grid grid-cols-[32px_1fr] gap-3">
+                <div className="flex flex-col items-center">
+                  <span
+                    className={`grid size-7 place-items-center rounded-full transition-colors ${
+                      i <= current
+                        ? "bg-primary text-primary-foreground"
+                        : "border-2 border-border bg-surface text-muted-foreground"
+                    }`}
+                  >
+                    {i < current ? (
+                      <Check className="size-3.5" />
+                    ) : (
+                      <Circle className="size-2.5 fill-current" />
+                    )}
+                  </span>
+                  {i < stages.length - 1 && (
+                    <span
+                      className={`h-9 w-0.5 ${i < current ? "bg-primary" : "bg-border"}`}
+                    />
+                  )}
+                </div>
+                <div className="pt-1">
+                  <p
+                    className={`text-sm font-semibold ${
+                      i <= current ? "text-foreground" : "text-muted-foreground"
+                    }`}
+                  >
+                    {s}
+                  </p>
+                  {i === current && (
+                    <p className="mt-1 text-xs font-bold text-primary-deep">Current stage</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Aside: Details & Payment CTA */}
+        <aside className="space-y-4">
+          <div className="rounded-xl border border-border bg-card p-5 shadow-card">
+            <h2 className="font-display font-bold text-foreground">Order details</h2>
+            <dl className="mt-4 space-y-3 text-sm">
+              {[
+                ["Item", o.item],
+                ["Quantity", `${o.quantity} item${o.quantity > 1 ? "s" : ""}`],
+                ["Order date", o.date],
+                ["Invoice", o.invoice],
+                ["Total", o.total],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">{k}</dt>
+                  <dd className="text-right font-semibold text-foreground">{v}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+              <span className="text-sm text-muted-foreground">Payment</span>
+              <StatusBadge status={pay} />
+            </div>
+
+            {(pay === "Unpaid" || pay === "Overdue") && (
+              <div className="mt-4 border-t border-border pt-4">
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Upload your order payment proof so admin can verify it.
+                </p>
+                <PayDialog
+                  total={o.total}
+                  label="Upload Payment Proof"
+                  title="Pay order"
+                  onClosed={() => setPay("Pending Verification")}
+                />
+              </div>
+            )}
+
+            {pay === "Pending Verification" && (
+              <p className="mt-3 rounded-lg bg-cream p-3 text-xs text-cream-foreground">
+                Your proof is waiting for admin verification.
+              </p>
+            )}
+          </div>
+
+          {o.status !== "Ordered" && (
+            <Button
+              asChild
+              size="lg"
+              className="w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
+            >
+              <Link to="/tracking">
+                <Truck className="size-4" />
+                View Tracking
+              </Link>
+            </Button>
+          )}
+        </aside>
+      </div>
+    </AppShell>
+  );
+}
+
+export default OrderDetailPage;
