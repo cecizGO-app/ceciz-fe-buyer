@@ -13,12 +13,12 @@ export function DashboardPage() {
   return (
     <AppShell>
       <PageHeader
-        title={`Hi, ${profile.name.split(" ")[0] || "Naya"} 👋`}
+        title={`Hi, ${profile.name.split(" ")[0] || "Naya"}`}
         description="Here’s what’s happening with your orders today."
       />
 
       {/* 4 KPI Summary Cards */}
-      <section className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
         {[
           [String(active.length), "Active orders", "orders"],
           [
@@ -39,7 +39,7 @@ export function DashboardPage() {
         ].map(([v, l, t]) => (
           <div
             key={l}
-            className="group flex flex-col justify-between rounded-2xl border border-[#E3EAF4] bg-white p-5 sm:p-6 shadow-[0_2px_8px_rgba(41,69,106,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ADC9EE] hover:shadow-[0_8px_24px_rgba(41,69,106,0.12)]"
+            className="group flex flex-col justify-between rounded-2xl border border-[#E3EAF4] bg-white p-4.5 sm:p-5 shadow-[0_2px_8px_rgba(41,69,106,0.08)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#ADC9EE] hover:shadow-[0_8px_24px_rgba(41,69,106,0.12)]"
           >
             <div className="flex items-center justify-between">
               <SummaryIcon type={t as "orders" | "payment" | "shipment" | "updates"} />
@@ -47,7 +47,7 @@ export function DashboardPage() {
                 {v}
               </span>
             </div>
-            <p className="mt-4 text-sm sm:text-[15px] font-bold text-[#5B6B85] text-left">
+            <p className="mt-3.5 text-sm sm:text-[15px] font-bold text-[#5B6B85] text-left">
               {l}
             </p>
           </div>

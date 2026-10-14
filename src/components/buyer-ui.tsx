@@ -81,22 +81,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Main Content Area */}
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 border-b border-[#E3EAF4] bg-[#FFFFFF]/90 backdrop-blur-xl">
-          <div className="mx-auto grid h-16 max-w-6xl grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <div className="lg:hidden">
               <Brand compact />
             </div>
             <div className="hidden lg:flex items-center gap-3">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#ADC9EE] bg-[#EBF3FC] px-3.5 py-1 text-xs font-bold text-[#1E3A66] shadow-xs">
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#3F6FB5] opacity-75" />
-                  <span className="relative inline-flex size-2 rounded-full bg-[#3F6FB5]" />
-                </span>
-                <span>House of K-Pop GO ♡</span>
-                <span className="text-[#86B0E6]">·</span>
-                <span className="text-[#3F6FB5] font-semibold">Buyer Hub</span>
-              </div>
-              <span className="text-xs font-medium text-[#5B6B85] hidden xl:inline">
-                ✨ Dashboard pesanan, tagihan tax & tracking paketmu
+              <span className="inline-flex items-center rounded-full border border-[#ADC9EE] bg-[#EBF3FC] px-3.5 py-1 text-xs font-bold text-[#1E3A66]">
+                Buyer Portal
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
@@ -121,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</main>
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</main>
       </div>
 
       {/* Mobile Bottom Navigation (5 items) */}
