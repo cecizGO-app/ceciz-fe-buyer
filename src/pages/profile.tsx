@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
   Camera,
-  Check,
   CircleHelp,
   ExternalLink,
   History,
@@ -10,11 +9,8 @@ import {
   Mail,
   Menu,
   MessageCircle,
-  Moon,
-  Palette,
   Receipt,
   Save,
-  Sun,
   WalletCards,
 } from "lucide-react";
 import { AppShell, PageHeader } from "@/components/buyer-ui";
@@ -62,7 +58,7 @@ const faqs = [
 
 export function ProfilePage() {
   const navigate = useNavigate();
-  const { profile, updateProfile, logout, theme, setTheme, language, setLanguage } = useBuyer();
+  const { profile, updateProfile, logout } = useBuyer();
 
   const [name, setName] = useState(profile.name);
   const [phone, setPhone] = useState(profile.phone);
@@ -179,95 +175,8 @@ export function ProfilePage() {
 
             <Button onClick={handleSave} className="mt-5 w-full sm:w-auto font-bold cursor-pointer">
               <Save className="size-4" />
-              {language === "id" ? "Simpan Perubahan" : "Save changes"}
+              Save changes
             </Button>
-          </section>
-
-          {/* Preferences: Theme & Language */}
-          <section className="rounded-xl border border-border bg-card p-5 shadow-card sm:p-6">
-            <div className="flex items-center gap-2">
-              <Palette className="size-5 text-primary" />
-              <h2 className="font-display text-lg font-bold text-foreground">
-                {language === "id" ? "Pengaturan Tampilan & Bahasa" : "Display & Language Settings"}
-              </h2>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {language === "id"
-                ? "Sesuaikan mode tampilan terang/gelap serta bahasa antarmuka buyer portal."
-                : "Customize light/dark mode and interface language for the buyer portal."}
-            </p>
-
-            <div className="mt-5 grid gap-5 sm:grid-cols-2">
-              {/* Theme Selection */}
-              <div>
-                <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  {language === "id" ? "Mode Tampilan" : "Theme Mode"}
-                </Label>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setTheme("light")}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition-all cursor-pointer ${
-                      theme === "light"
-                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                        : "border-border bg-surface text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    <Sun className="size-4" />
-                    <span>{language === "id" ? "Terang" : "Light"}</span>
-                    {theme === "light" && <Check className="size-3.5 ml-auto" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTheme("dark")}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition-all cursor-pointer ${
-                      theme === "dark"
-                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                        : "border-border bg-surface text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    <Moon className="size-4" />
-                    <span>{language === "id" ? "Gelap" : "Dark"}</span>
-                    {theme === "dark" && <Check className="size-3.5 ml-auto" />}
-                  </button>
-                </div>
-              </div>
-
-              {/* Language Selection */}
-              <div>
-                <Label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  {language === "id" ? "Bahasa Antarmuka" : "Interface Language"}
-                </Label>
-                <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setLanguage("id")}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition-all cursor-pointer ${
-                      language === "id"
-                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                        : "border-border bg-surface text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    <span className="text-base leading-none">🇮🇩</span>
-                    <span>Indonesia</span>
-                    {language === "id" && <Check className="size-3.5 ml-auto" />}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLanguage("en")}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition-all cursor-pointer ${
-                      language === "en"
-                        ? "border-primary bg-primary text-primary-foreground shadow-xs"
-                        : "border-border bg-surface text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    <span className="text-base leading-none">🇬🇧</span>
-                    <span>English</span>
-                    {language === "en" && <Check className="size-3.5 ml-auto" />}
-                  </button>
-                </div>
-              </div>
-            </div>
           </section>
 
           {/* FAQs Accordion */}

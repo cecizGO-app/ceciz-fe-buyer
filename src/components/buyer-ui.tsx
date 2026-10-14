@@ -5,15 +5,12 @@ import {
   ChevronRight,
   CircleDollarSign,
   FileText,
-  Globe,
   History,
   Home,
   Menu,
-  Moon,
   PackageCheck,
   ReceiptText,
   Search,
-  Sun,
   Truck,
   UserRound,
   WalletCards,
@@ -21,7 +18,6 @@ import {
 import type { ReactNode } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
-import { useBuyer } from "@/context/buyer-context";
 import { cn } from "@/lib/utils";
 import type { OrderStatus, PaymentStatus } from "@/lib/mock-data";
 
@@ -38,16 +34,15 @@ const nav = [
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const path = location.pathname;
-  const { theme, toggleTheme, language, setLanguage } = useBuyer();
 
   return (
     <div className="min-h-screen bg-background pb-24 text-foreground transition-colors duration-200 lg:pb-0">
       {/* Desktop Sidebar (Fixed Left) */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-card px-5 py-6 lg:flex lg:flex-col shadow-xs transition-colors duration-200">
-        <div className="flex items-center justify-start pb-2">
+        <div className="flex items-center justify-center pb-3">
           <Brand />
         </div>
-        <nav className="mt-6 space-y-1.5">
+        <nav className="mt-5 space-y-1.5">
           {nav.map(({ label, to, icon: Icon }) => {
             const active = to === "/" ? path === "/" || path === "/dashboard" : path.startsWith(to);
             return (
@@ -57,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 className={cn(
                   "flex h-12 items-center gap-3.5 rounded-xl px-3.5 text-sm font-bold transition-all",
                   active
-                    ? "bg-[#E2ECF9] dark:bg-primary/20 text-primary-deep dark:text-primary-foreground border border-[#ADC9EE] dark:border-primary/40 shadow-xs"
+                    ? "bg-[#E2ECF9] text-primary-deep border border-[#ADC9EE] shadow-xs"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
@@ -87,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 border-b border-border bg-card/90 backdrop-blur-xl transition-colors duration-200">
           <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-            <div className="lg:hidden">
+            <div className="lg:hidden flex items-center">
               <Brand compact />
             </div>
             <div className="hidden lg:flex items-center gap-3">
@@ -96,34 +91,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {/* Language Switcher */}
-              <button
-                type="button"
-                onClick={() => setLanguage(language === "id" ? "en" : "id")}
-                className="flex h-9 items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 text-xs font-bold text-foreground hover:bg-muted transition-colors cursor-pointer"
-                title={language === "id" ? "Ganti ke Bahasa Inggris" : "Switch to Indonesian"}
-                aria-label="Ganti Bahasa"
-              >
-                <Globe className="size-3.5 text-primary" />
-                <span>{language.toUpperCase()}</span>
-              </button>
-
-              {/* Theme Toggle (Light / Dark) */}
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={toggleTheme}
-                className="size-9 rounded-xl text-foreground hover:bg-muted cursor-pointer"
-                title={theme === "dark" ? "Ganti ke Mode Terang" : "Ganti ke Mode Gelap"}
-                aria-label="Toggle theme"
-              >
-                {theme === "dark" ? (
-                  <Sun className="size-4.5 text-amber-400" />
-                ) : (
-                  <Moon className="size-4.5 text-foreground" />
-                )}
-              </Button>
-
               {/* Notifications */}
               <Button
                 variant="ghost"
