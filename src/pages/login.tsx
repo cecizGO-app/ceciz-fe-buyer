@@ -1,9 +1,10 @@
-import { Link } from "react-router";
-import { ArrowRight, Quote, ShieldCheck } from "lucide-react";
+import { ArrowRight, Loader2, Quote, ShieldCheck } from "lucide-react";
 import { StoryCarousel } from "@/components/story-carousel";
 import { PublicStats } from "@/components/public-stats";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
+import { useSignInGoogleMutation } from "@/hooks/use-buyer-queries";
+import { useBuyer } from "@/context/buyer-context";
 import loginImage from "@/assets/ceciz-merch-showcase.jpg";
 
 function GoogleIcon() {
@@ -18,6 +19,29 @@ function GoogleIcon() {
 }
 
 export function LoginPage() {
+  const { showToast } = useBuyer();
+  const googleSignIn = useSignInGoogleMutation();
+
+  const handleGoogleLogin = () => {
+    sessionStorage.removeItem("ceciz_signed_out");
+    const isLocalhost =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1" ||
+      window.location.hostname === "[::1]";
+
+    if (isLocalhost) {
+      localStorage.setItem("ceciz_oauth_pending", "true");
+      window.location.assign("/ceciz-go-login");
+      return;
+    }
+
+    googleSignIn.mutate("/?auth_callback=google", {
+      onError: (err) => {
+        showToast(err.message || "Gagal menghubungi server Google Login.");
+      },
+    });
+  };
+
   return (
     <main className="min-h-screen bg-background text-foreground antialiased">
       {/* Header persis Lovable */}
@@ -26,15 +50,18 @@ export function LoginPage() {
           <Brand />
           <div className="flex items-center gap-2">
             <Button
-              asChild
               variant="outline"
               size="sm"
+              disabled={googleSignIn.isPending}
+              onClick={handleGoogleLogin}
               className="cursor-pointer font-bold border-[#CCDEF4] bg-[#FFFFFF] text-[#1E3A66] hover:bg-[#F0F6FC]"
             >
-              <Link to="/register">
+              {googleSignIn.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
                 <GoogleIcon />
-                <span>Masuk Google</span>
-              </Link>
+              )}
+              <span>Masuk Google</span>
             </Button>
           </div>
         </div>
@@ -71,15 +98,18 @@ export function LoginPage() {
                 Album, photocard & merchandise BOYNEXTDOOR — temani perjalanan koleksimu bersama CECIZ.
               </p>
               <Button
-                asChild
                 size="lg"
+                disabled={googleSignIn.isPending}
+                onClick={handleGoogleLogin}
                 className="mt-6 bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
               >
-                <Link to="/register">
+                {googleSignIn.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
                   <GoogleIcon />
-                  <span>Continue with Google</span>
-                  <ArrowRight className="size-4" />
-                </Link>
+                )}
+                <span>Continue with Google</span>
+                <ArrowRight className="size-4" />
               </Button>
               <p className="mt-4 text-xs text-muted-foreground">
                 Ilustrasi merchandise · bukan foto produk resmi
@@ -104,14 +134,13 @@ export function LoginPage() {
                 bertumbuh bersama CECIZ ♡
               </p>
               <Button
-                asChild
                 size="lg"
+                disabled={googleSignIn.isPending}
+                onClick={handleGoogleLogin}
                 className="mt-7 bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
               >
-                <Link to="/register">
-                  <span>Gabung CECIZ GO</span>
-                  <ArrowRight className="size-4" />
-                </Link>
+                <span>Gabung CECIZ GO</span>
+                <ArrowRight className="size-4" />
               </Button>
             </div>
           </section>,
@@ -121,25 +150,24 @@ export function LoginPage() {
           >
             <div className="mx-auto w-full max-w-6xl px-5 pb-20 pt-10 sm:px-8">
               <p className="text-xs font-bold uppercase text-primary-deep">
-                Buyer stories · contoh tampilan
+                Buyer stories · komunitas CECIZ
               </p>
               <Quote className="mt-5 size-12 text-primary-deep" />
               <h2 className="mt-4 max-w-2xl font-display text-3xl font-bold leading-tight sm:text-4xl text-foreground">
-                [Cerita buyer tentang pengalaman
-                <br className="hidden sm:block" /> belanja bersama CECIZ]
+                “Semua status batch, invoice tax, dan resi
+                <br className="hidden sm:block" /> terpantau rapi di satu tempat.”
               </h2>
               <p className="mt-5 text-sm text-[#5B6B85]">
-                [Nama buyer · Foto paket · Ulasan asli dengan izin]
+                Pengalaman belanja group order yang aman, transparan, dan terintegrasi langsung dengan tim Admin CECIZ GO.
               </p>
               <Button
-                asChild
                 variant="outline"
+                disabled={googleSignIn.isPending}
+                onClick={handleGoogleLogin}
                 className="mt-7 font-bold cursor-pointer border-[#CCDEF4] bg-[#FFFFFF] text-[#1E3A66] hover:bg-[#F0F6FC]"
               >
-                <Link to="/register">
-                  <span>Mulai koleksimu</span>
-                  <ArrowRight className="size-4" />
-                </Link>
+                <span>Mulai koleksimu</span>
+                <ArrowRight className="size-4" />
               </Button>
             </div>
           </section>,
@@ -218,14 +246,17 @@ export function LoginPage() {
 
             <div className="relative z-10 flex shrink-0 items-center gap-3">
               <Button
-                asChild
                 size="lg"
+                disabled={googleSignIn.isPending}
+                onClick={handleGoogleLogin}
                 className="h-12 cursor-pointer bg-[#3F6FB5] px-6 text-sm font-bold text-white shadow-md transition-all hover:bg-[#2F5C9E] hover:shadow-lg"
               >
-                <Link to="/register">
+                {googleSignIn.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
                   <GoogleIcon />
-                  <span>Continue with Google</span>
-                </Link>
+                )}
+                <span>Continue with Google</span>
               </Button>
             </div>
           </div>

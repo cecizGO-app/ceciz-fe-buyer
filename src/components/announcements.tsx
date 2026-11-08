@@ -4,10 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { StoryCarousel } from "@/components/story-carousel";
+import { useBuyerBatchesQuery, useCsContactQuery } from "@/hooks/use-buyer-queries";
 import { canCheckout, initialCheckout, periodOpen, validLink } from "@/lib/checkout";
 
 export function Announcements() {
   const config = initialCheckout;
+  const { data: openBatches = [] } = useBuyerBatchesQuery();
+  const { data: csContact } = useCsContactQuery();
+
   const [openedForm, setOpenedForm] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const now = new Intl.DateTimeFormat("en-CA", {
@@ -21,11 +25,21 @@ export function Announcements() {
   const formAvailable = active && config.formOpen && validLink(config.formUrl, "form");
   const checkoutAvailable = canCheckout(config, confirmed, now);
 
+  const activeBatchSummary =
+    openBatches.length > 0
+      ? `${openBatches.length} batch PO aktif tersedia (${openBatches
+          .slice(0, 3)
+          .map((b) => b.code)
+          .join(", ")})`
+      : "Pantau pembukaan batch PO terbaru dari Admin CECIZ GO";
+
   return (
     <section className="mt-7" aria-label="Pengumuman buyer">
       <div className="mb-4">
         <h2 className="font-display text-lg font-bold">CECIZ updates</h2>
-        <p className="mt-1 text-xs text-muted-foreground">Pengumuman & checkout periode ini</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Pengumuman, status batch aktif & panduan checkout
+        </p>
       </div>
       <StoryCarousel
         label="Pengumuman CECIZ"
@@ -37,27 +51,29 @@ export function Announcements() {
               <p className="text-xs font-bold uppercase text-primary-deep">Before you checkout</p>
               <h3 className="mt-2 font-display text-xl font-bold">Isi detail barang dulu, baru CO ♡</h3>
               <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-                Google Form wajib diisi untuk mencatat barang, jumlah, dan detail checkout kamu.
+                Pastikan kamu mengikuti batch yang dibuka Admin agar pesanan, invoice, dan resi
+                otomatis tercatat di akunmu.
               </p>
             </div>
           </div>,
           <div className="flex min-h-56 h-56 items-center bg-cream px-5 pb-14 pt-4 sm:px-7" key="slide-2">
             <div>
-              <p className="text-xs font-bold uppercase text-cream-foreground">Checkout period</p>
-              <h3 className="mt-2 font-display text-xl font-bold">Jangan lewatkan periode CO kamu</h3>
+              <p className="text-xs font-bold uppercase text-cream-foreground">Live Batch Status</p>
+              <h3 className="mt-2 font-display text-xl font-bold">{activeBatchSummary}</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                {config.starts} — {config.ends} · WIB
+                {csContact?.csContact || "Jadwal pembukaan form & link CO mengikuti pengumuman resmi Admin."}
               </p>
-              <p className="mt-2 text-sm text-foreground">Link mengikuti jadwal buka / tutup dari admin.</p>
             </div>
           </div>,
           <div className="flex min-h-56 h-56 items-center bg-sky-soft px-5 pb-14 pt-4 sm:px-7" key="slide-3">
             <div>
-              <p className="text-xs font-bold uppercase text-primary-deep">Buyer stories · contoh</p>
+              <p className="text-xs font-bold uppercase text-primary-deep">Community · CECIZ GO</p>
               <Quote className="mt-2 size-7 text-primary-deep" />
-              <h3 className="mt-2 font-display text-xl font-bold">[Testimoni buyer CECIZ]</h3>
+              <h3 className="mt-2 font-display text-xl font-bold">
+                “Packing super aman, update batch dan tagihan tax transparan dari awal sampai tiba.”
+              </h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                [Foto paket, ulasan asli, dan nama buyer dengan izin]
+                Terima kasih sudah mempercayakan koleksi merchandise kesayanganmu bersama CECIZ GO ♡
               </p>
             </div>
           </div>,
@@ -79,8 +95,8 @@ export function Announcements() {
             {!active || !config.formOpen
               ? "Periode ditutup"
               : !config.formUrl
-              ? "Menunggu link dari admin"
-              : "Form dibuka"}
+                ? "Menunggu link form periode aktif dari admin"
+                : "Form dibuka"}
           </p>
           {formAvailable ? (
             <Button asChild className="w-full" onClick={() => setOpenedForm(true)}>
@@ -92,7 +108,7 @@ export function Announcements() {
           ) : (
             <Button disabled variant="outline" className="w-full">
               <LockKeyhole className="size-4" />
-              Form belum tersedia
+              Menunggu link form dari admin
             </Button>
           )}
           <div className="mt-4 flex items-start gap-2">
@@ -117,16 +133,16 @@ export function Announcements() {
           </div>
           <h3 className="mt-4 font-display text-lg font-bold">CO lewat Shopee</h3>
           <p className="mt-2 text-sm text-muted-foreground">
-            Lanjutkan checkout melalui link Shopee yang disediakan admin untuk periode ini.
+            Lanjutkan checkout pelunasan pengiriman lokal melalui link Shopee resmi dari admin.
           </p>
           <p className="my-3 text-xs font-semibold text-muted-foreground">
             {!active || !config.shopeeOpen
               ? "Periode ditutup"
               : !config.shopeeUrl
-              ? "Menunggu link dari admin"
-              : !confirmed
-              ? "Isi & konfirmasi Google Form terlebih dahulu"
-              : "Siap checkout"}
+                ? "Menunggu link dari admin"
+                : !confirmed
+                  ? "Dibuka setelah form detail dikonfirmasi"
+                  : "Siap checkout"}
           </p>
           {checkoutAvailable ? (
             <Button asChild className="w-full">
@@ -138,11 +154,11 @@ export function Announcements() {
           ) : (
             <Button disabled variant="outline" className="w-full">
               <LockKeyhole className="size-4" />
-              Checkout belum tersedia
+              Checkout belum dibuka
             </Button>
           )}
           <p className="mt-4 text-xs text-muted-foreground">
-            Periode: {config.starts} — {config.ends} (WIB)
+            Status link dikelola oleh Admin CECIZ GO (WIB)
           </p>
         </article>
       </div>

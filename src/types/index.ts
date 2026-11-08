@@ -17,6 +17,8 @@ export interface BuyerProfile {
   phone: string;
   lineDn: string;
   lineId: string;
+  address?: string;
+  image?: string;
   selectedGo: "GO 1" | "GO 2";
   onboardingStatus: OnboardingStatus;
   isDemoAccount: boolean;

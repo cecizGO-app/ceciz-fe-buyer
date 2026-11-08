@@ -11,14 +11,16 @@ export function formatRupiah(amount: number): string {
 }
 
 export const INITIAL_BUYER_PROFILE: BuyerProfile = {
-  name: "Naya Azzahra",
-  email: "naya.demo@gmail.com",
-  phone: "0812-3456-7890",
-  lineDn: "Naya A.",
-  lineId: "naya_kpop",
+  name: "",
+  email: "",
+  phone: "",
+  lineDn: "",
+  lineId: "",
+  address: "",
+  image: "",
   selectedGo: "GO 1",
-  onboardingStatus: "approved", // default demo buyer has approved account
-  isDemoAccount: true,
+  onboardingStatus: "not_submitted",
+  isDemoAccount: false,
 };
 
 export const INITIAL_ORDERS: Order[] = [

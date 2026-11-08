@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { FileText, UploadCloud, AlertCircle, RefreshCw } from "lucide-react";
+import { FileText, UploadCloud, AlertCircle, RefreshCw, Loader2 } from "lucide-react";
 import { StatusBadge } from "@/components/buyer-ui";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,23 +19,53 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  useUploadInvoicePaymentMutation,
+  useUploadTaxPaymentMutation,
+} from "@/hooks/use-buyer-queries";
+
+function parseAmountNumber(raw: string): number {
+  const digits = raw.replace(/[^\d]/g, "");
+  return Number(digits) || 0;
+}
+
+function mapPaymentMethodEnum(val: string): "BCA" | "QRIS" | "SEABANK" | "SPAY" {
+  const v = val.toUpperCase();
+  if (v === "QRIS") return "QRIS";
+  if (v === "SEABANK") return "SEABANK";
+  if (v === "SHOPEEPAY" || v === "SPAY") return "SPAY";
+  return "BCA";
+}
 
 export function PayDialog({
   total,
   label = "Pay Now",
   title = "Confirm payment",
+  invoiceId,
+  taxId,
   onClosed,
 }: {
   total: string;
   label?: string;
   title?: string;
+  invoiceId?: string;
+  taxId?: string;
   onClosed?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [method, setMethod] = useState("bca");
+  const [amountInput, setAmountInput] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const uploadInvoicePayment = useUploadInvoicePaymentMutation();
+  const uploadTaxPayment = useUploadTaxPaymentMutation();
+  const isSubmitting = uploadInvoicePayment.isPending || uploadTaxPayment.isPending;
+
+  const currentAmount = amountInput ?? total;
 
   useEffect(() => {
     return () => {
@@ -46,11 +76,16 @@ export function PayDialog({
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) {
+      const wasDone = done;
       setDone(false);
+      setSelectedFile(null);
       setPreviewUrl(null);
       setFileName(null);
+      setAmountInput(null);
       setError(null);
-      onClosed?.();
+      if (wasDone) {
+        onClosed?.();
+      }
     }
   };
 
@@ -59,8 +94,8 @@ export function PayDialog({
     if (!file) return;
 
     // Validasi tipe file
-    if (!["image/jpeg", "image/png", "image/jpg"].includes(file.type)) {
-      setError("Hanya format JPG dan PNG yang didukung.");
+    if (!["image/jpeg", "image/png", "image/jpg", "image/webp"].includes(file.type)) {
+      setError("Hanya format JPG, PNG, dan WEBP yang didukung.");
       return;
     }
 
@@ -71,9 +106,42 @@ export function PayDialog({
     }
 
     setError(null);
+    setSelectedFile(file);
     setFileName(file.name);
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleSubmit = async () => {
+    if (!selectedFile) return;
+
+    const numericAmount = parseAmountNumber(currentAmount);
+    const paymentMethodEnum = mapPaymentMethodEnum(method);
+
+    try {
+      if (taxId) {
+        await uploadTaxPayment.mutateAsync({
+          taxId,
+          proof: selectedFile,
+          amount: numericAmount,
+          payment_method: paymentMethodEnum,
+        });
+      } else if (invoiceId) {
+        await uploadInvoicePayment.mutateAsync({
+          invoiceId,
+          proof: selectedFile,
+          amount: numericAmount,
+          payment_method: paymentMethodEnum,
+        });
+      }
+      setDone(true);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Gagal mengunggah bukti pembayaran ke server. Pastikan sesi login aktif."
+      );
+    }
   };
 
   return (
@@ -117,7 +185,7 @@ export function PayDialog({
             <div className="space-y-4 pt-2">
               <div>
                 <Label className="text-xs font-semibold text-[#1E3A66]">Payment method</Label>
-                <Select defaultValue="bca">
+                <Select value={method} onValueChange={setMethod}>
                   <SelectTrigger className="mt-2 h-11 border-[#CCDEF4] rounded-xl text-[#1E3A66]">
                     <SelectValue />
                   </SelectTrigger>
@@ -138,7 +206,8 @@ export function PayDialog({
                 <Input
                   id="amount"
                   className="mt-2 h-11 border-[#CCDEF4] rounded-xl text-[#1E3A66]"
-                  defaultValue={total}
+                  value={currentAmount}
+                  onChange={(e) => setAmountInput(e.target.value)}
                 />
               </div>
 
@@ -186,7 +255,7 @@ export function PayDialog({
                 <Input
                   id="proof"
                   type="file"
-                  accept="image/png,image/jpeg,image/jpg"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
                   className="sr-only"
                   onChange={handleFileChange}
                 />
@@ -201,10 +270,11 @@ export function PayDialog({
 
               <Button
                 className="h-11 w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer disabled:opacity-50"
-                onClick={() => setDone(true)}
-                disabled={!fileName}
+                onClick={handleSubmit}
+                disabled={!fileName || isSubmitting}
               >
-                Submit for verification
+                {isSubmitting && <Loader2 className="size-4 animate-spin" />}
+                <span>Submit for verification</span>
               </Button>
               <p className="text-center text-xs text-[#5B6B85] leading-relaxed">
                 CECIZ GO will review your proof. You cannot approve your own payment.

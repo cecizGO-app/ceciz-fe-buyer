@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CalendarRange,
   CheckCircle2,
@@ -23,24 +23,55 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { orders } from "@/lib/mock-data";
+import {
+  useBuyerHistoryBatchesQuery,
+  useBuyerOrdersQuery,
+  type NormalizedOrder,
+} from "@/hooks/use-buyer-queries";
 
 export function HistoryPage() {
   const [period, setPeriod] = useState("all");
   const [country, setCountry] = useState("all");
-  const [selectedOrder, setSelectedOrder] = useState<(typeof orders)[number] | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<NormalizedOrder | null>(null);
 
-  const completedOrders = orders.filter((o) => o.status === "Completed");
+  const { data: historyBatches = [], isLoading: isHistLoading } = useBuyerHistoryBatchesQuery();
+  const { data: allOrders = [], isLoading: isOrdersLoading } = useBuyerOrdersQuery();
+
+  const completedOrders = useMemo(() => {
+    const map = new Map<string, NormalizedOrder>();
+    for (const item of historyBatches) {
+      map.set(item.id, item);
+    }
+    for (const item of allOrders) {
+      if (item.status === "Completed" && !map.has(item.id)) {
+        map.set(item.id, item);
+      }
+    }
+    return Array.from(map.values());
+  }, [historyBatches, allOrders]);
+
+  const availablePeriods = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of completedOrders) {
+      const parts = o.date.trim().split(/\s+/);
+      if (parts.length >= 3) {
+        set.add(`${parts[1]} ${parts[2]}`);
+      }
+    }
+    return Array.from(set);
+  }, [completedOrders]);
 
   const filteredOrders = completedOrders
     .filter((o) => (country === "all" ? true : o.country.toLowerCase() === country.toLowerCase()))
     .filter((o) => (period === "all" ? true : o.date.includes(period)));
 
+  const isLoading = isHistLoading && isOrdersLoading;
+
   return (
     <AppShell>
       <PageHeader
         title="Order History"
-        description="Your completed and closed group orders. Inspect past items, payments, and tracking archives."
+        description="Arsip pesanan dan batch group order kamu yang telah selesai dan ditutup oleh Admin."
       />
 
       {/* Filter Controls: Country & Period */}
@@ -70,10 +101,11 @@ export function HistoryPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Semua Periode</SelectItem>
-              <SelectItem value="Sep 2026">September 2026</SelectItem>
-              <SelectItem value="Aug 2026">Agustus 2026</SelectItem>
-              <SelectItem value="Jul 2026">Juli 2026</SelectItem>
-              <SelectItem value="Jun 2026">Juni 2026</SelectItem>
+              {availablePeriods.map((p) => (
+                <SelectItem key={p} value={p}>
+                  {p}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -93,7 +125,16 @@ export function HistoryPage() {
         )}
       </div>
 
-      {filteredOrders.length ? (
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 2 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="h-28 animate-pulse rounded-xl border border-[#E3EAF4] bg-white/70 p-5"
+            />
+          ))}
+        </div>
+      ) : filteredOrders.length ? (
         <div className="space-y-3">
           {filteredOrders.map((o) => (
             <article
@@ -131,7 +172,8 @@ export function HistoryPage() {
                   <StatusBadge status="Completed" />
                   <StatusBadge status="Paid" />
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-[#3F6FB5] ml-1">
-                    Detail <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                    Detail{" "}
+                    <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
                   </span>
                 </div>
               </div>
@@ -140,8 +182,8 @@ export function HistoryPage() {
         </div>
       ) : (
         <EmptyState
-          title="Tidak ada riwayat pesanan"
-          description="Pesanan selesai pada filter negara atau periode ini belum ditemukan."
+          title="Belum ada riwayat pesanan selesai"
+          description="Batch dan pesanan yang telah berstatus selesai dari Admin akan tersimpan di halaman ini."
         />
       )}
 
@@ -173,19 +215,21 @@ export function HistoryPage() {
             </DialogHeader>
 
             <div className="space-y-4 pt-1">
-              {/* Product Info */}
               <div className="rounded-xl bg-muted/50 p-4 border border-border">
                 <p className="text-xs font-semibold text-muted-foreground">Item Dipesan</p>
                 <p className="mt-1 font-bold text-foreground text-sm sm:text-base leading-snug">
                   {selectedOrder.item}
                 </p>
                 <div className="mt-2.5 flex items-center justify-between text-xs text-muted-foreground border-t border-border/60 pt-2">
-                  <span>Jumlah: <strong>{selectedOrder.quantity} item</strong></span>
-                  <span>Invoice: <strong>{selectedOrder.invoice || "INV-COMPLETED"}</strong></span>
+                  <span>
+                    Jumlah: <strong>{selectedOrder.quantity} item</strong>
+                  </span>
+                  <span>
+                    Invoice: <strong>{selectedOrder.invoice}</strong>
+                  </span>
                 </div>
               </div>
 
-              {/* Order Meta details */}
               <dl className="space-y-2.5 text-xs sm:text-sm">
                 <div className="flex justify-between py-1">
                   <dt className="text-muted-foreground flex items-center gap-1.5">
@@ -197,21 +241,18 @@ export function HistoryPage() {
                   <dt className="text-muted-foreground flex items-center gap-1.5">
                     <Truck className="size-3.5 text-[#3F6FB5]" /> Gudang Asal
                   </dt>
-                  <dd className="font-semibold text-foreground">
-                    {selectedOrder.whName || "International Hub"}
-                  </dd>
+                  <dd className="font-semibold text-foreground">{selectedOrder.whName}</dd>
                 </div>
                 <div className="flex justify-between py-1">
                   <dt className="text-muted-foreground flex items-center gap-1.5">
                     <PackageCheck className="size-3.5 text-[#3F6FB5]" /> Nomor Resi
                   </dt>
                   <dd className="font-mono font-bold text-foreground">
-                    {selectedOrder.resi?.join(", ") || `CECIZ-${selectedOrder.batch}-ID`}
+                    {selectedOrder.resi?.join(", ") || "-"}
                   </dd>
                 </div>
               </dl>
 
-              {/* Status Banner */}
               <div className="rounded-xl border border-[#B7E4CD] bg-[#DDF4E8]/60 p-3.5 flex items-center gap-3">
                 <CheckCircle2 className="size-5 shrink-0 text-[#1E6B4A]" />
                 <div className="text-xs">
@@ -222,7 +263,6 @@ export function HistoryPage() {
                 </div>
               </div>
 
-              {/* Total Summary */}
               <div className="rounded-xl border border-border p-4 bg-card">
                 <div className="flex justify-between items-center">
                   <span className="font-bold text-sm text-foreground">Total Akhir Lunas</span>
@@ -230,9 +270,6 @@ export function HistoryPage() {
                     {selectedOrder.total}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Termasuk harga barang, EMS/cargo internasional, dan biaya admin jastip.
-                </p>
               </div>
 
               <div className="pt-2">
