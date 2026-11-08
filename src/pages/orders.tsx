@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AppShell, EmptyState, OrderCard, PageHeader } from "@/components/buyer-ui";
+import { OpenBatchesSection } from "@/components/open-batches-section";
 import {
   Select,
   SelectContent,
@@ -7,11 +8,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { orders } from "@/lib/mock-data";
+import { useBuyerOrdersQuery } from "@/hooks/use-buyer-queries";
 
 export function OrdersPage() {
   const [country, setCountry] = useState("all");
   const [status, setStatus] = useState("active");
+
+  const { data: orders = [], isLoading } = useBuyerOrdersQuery();
 
   const data = orders.filter(
     (o) =>
@@ -23,7 +26,7 @@ export function OrdersPage() {
     <AppShell>
       <PageHeader
         title="My Orders"
-        description="Follow every order from checkout to completion."
+        description="Daftar seluruh pesanan group order kamu dari database CECIZ GO."
       />
       <div className="mb-5 grid grid-cols-2 gap-2 sm:flex">
         <Select value={country} onValueChange={setCountry}>
@@ -50,12 +53,22 @@ export function OrdersPage() {
             <SelectItem value="Ordered">Ordered</SelectItem>
             <SelectItem value="Arrived Warehouse">At warehouse</SelectItem>
             <SelectItem value="OTW Indonesia">OTW Indonesia</SelectItem>
+            <SelectItem value="Arrived Indonesia">Arrived Indonesia</SelectItem>
             <SelectItem value="Completed">Completed</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      {data.length ? (
+      {isLoading ? (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="h-40 animate-pulse rounded-xl border border-[#E3EAF4] bg-white/70 p-5"
+            />
+          ))}
+        </div>
+      ) : data.length ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {data.map((o) => (
             <OrderCard key={o.id} order={o} />
@@ -63,10 +76,12 @@ export function OrdersPage() {
         </div>
       ) : (
         <EmptyState
-          title="No orders found"
-          description="Try changing the country or status filter."
+          title="Belum ada pesanan pada filter ini"
+          description="Pesanan yang kamu buat atau diubah filternya akan muncul di sini."
         />
       )}
+
+      <OpenBatchesSection />
     </AppShell>
   );
 }

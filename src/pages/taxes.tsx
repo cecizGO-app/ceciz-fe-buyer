@@ -9,14 +9,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { taxes } from "@/lib/mock-data";
+import { useBuyer } from "@/context/buyer-context";
+import { useBuyerTaxesQuery, type NormalizedTax } from "@/hooks/use-buyer-queries";
 
 function TaxDetailBody({
   tax,
+  buyerName,
   status,
   onPaySuccess,
 }: {
-  tax: (typeof taxes)[number];
+  tax: NormalizedTax;
+  buyerName: string;
   status: string;
   onPaySuccess: () => void;
 }) {
@@ -34,7 +37,7 @@ function TaxDetailBody({
 
       <dl className="mt-5 space-y-3.5 text-sm">
         {[
-          ["Buyer", "Naya Azzahra"],
+          ["Buyer", buyerName],
           ["Release", tax.releaseName],
           ["Batch", tax.batch],
           ["Photocard quantity", `${tax.totalPc} PC`],
@@ -63,6 +66,7 @@ function TaxDetailBody({
           <PayDialog
             key={tax.id}
             total={tax.total}
+            taxId={tax.id}
             label="Upload Tax Payment"
             title="Pay tax bill"
             onClosed={onPaySuccess}
@@ -74,24 +78,48 @@ function TaxDetailBody({
 }
 
 export function TaxesPage() {
-  const [selected, setSelected] = useState(taxes[0]);
+  const { profile } = useBuyer();
+  const { data: taxes = [], isLoading } = useBuyerTaxesQuery();
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<string[]>([]);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
-  if (!selected) {
+  const selected = taxes.find((t) => t.id === selectedId) ?? taxes[0];
+  const buyerDisplayName = profile.name || profile.email || "Buyer CECIZ GO";
+
+  if (isLoading) {
     return (
       <AppShell>
-        <PageHeader title="Tagihan Tax" />
-        <EmptyState title="No tax bills yet" description="Tax bills from admin will appear here." />
+        <PageHeader
+          title="Tagihan Tax"
+          description="Daftar tagihan pajak impor dari Admin CECIZ GO."
+        />
+        <div className="h-48 animate-pulse rounded-xl border border-[#E3EAF4] bg-white/70 p-6" />
       </AppShell>
     );
   }
 
-  const statusOf = (t: typeof selected) =>
+  if (!selected) {
+    return (
+      <AppShell>
+        <PageHeader
+          title="Tagihan Tax"
+          description="Daftar tagihan pajak impor dari Admin CECIZ GO."
+        />
+        <EmptyState
+          title="Belum ada tagihan tax"
+          description="Saat Admin menerbitkan invoice pajak untuk batch pesananmu, rincian tagihan akan muncul di sini."
+        />
+      </AppShell>
+    );
+  }
+
+  const statusOf = (t: NormalizedTax) =>
     submitted.includes(t.id) ? "Pending Verification" : t.status;
 
-  const handleCardClick = (t: typeof selected) => {
-    setSelected(t);
+  const handleCardClick = (t: NormalizedTax) => {
+    setSelectedId(t.id);
     setMobileDetailOpen(true);
   };
 
@@ -99,7 +127,7 @@ export function TaxesPage() {
     <AppShell>
       <PageHeader
         title="Tagihan Tax"
-        description="Tax bills from admin. Upload your payment proof before the deadline."
+        description="Tagihan pajak dari Admin. Unggah bukti pembayaran sebelum tanggal jatuh tempo."
       />
       <div className="grid gap-5 lg:grid-cols-[.85fr_1.15fr]">
         {/* Left Column: Tax Bills List */}
@@ -117,7 +145,9 @@ export function TaxesPage() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate font-display font-bold text-foreground">{t.id}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Batch {t.batch}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {t.flag} Batch {t.batch}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-semibold text-primary lg:hidden">Detail</span>
@@ -126,8 +156,8 @@ export function TaxesPage() {
               </div>
               <div className="mt-4 flex items-end justify-between gap-3">
                 <div>
-                  <p className="text-xs text-muted-foreground">Tax amount</p>
-                  <p className="font-bold text-foreground">{t.tax}</p>
+                  <p className="text-xs text-muted-foreground">Total tax</p>
+                  <p className="font-bold text-foreground">{t.total}</p>
                 </div>
                 <StatusBadge status={statusOf(t)} />
               </div>
@@ -139,6 +169,7 @@ export function TaxesPage() {
         <section className="hidden lg:block rounded-xl border border-border bg-card p-6 shadow-card sm:p-7">
           <TaxDetailBody
             tax={selected}
+            buyerName={buyerDisplayName}
             status={statusOf(selected)}
             onPaySuccess={() => setSubmitted((s) => [...s, selected.id])}
           />
@@ -154,6 +185,7 @@ export function TaxesPage() {
           </DialogHeader>
           <TaxDetailBody
             tax={selected}
+            buyerName={buyerDisplayName}
             status={statusOf(selected)}
             onPaySuccess={() => {
               setSubmitted((s) => [...s, selected.id]);

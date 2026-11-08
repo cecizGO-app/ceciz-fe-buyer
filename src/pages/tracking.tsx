@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Check, ChevronRight, LockKeyhole, MapPin, Package, Truck } from "lucide-react";
-import { AppShell, PageHeader, StatusBadge } from "@/components/buyer-ui";
+import { AppShell, EmptyState, PageHeader, StatusBadge } from "@/components/buyer-ui";
 import {
   Dialog,
   DialogContent,
@@ -8,13 +8,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { orders, trackingStages } from "@/lib/mock-data";
+import { useBuyerTrackingQuery, type NormalizedOrder } from "@/hooks/use-buyer-queries";
+import { trackingStages } from "@/lib/mock-data";
 
 function ShipmentJourneyContent({
   shipment,
   current,
 }: {
-  shipment: (typeof orders)[number];
+  shipment: NormalizedOrder;
   current: number;
 }) {
   return (
@@ -25,7 +26,9 @@ function ShipmentJourneyContent({
             <Truck className="size-5" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-bold uppercase text-primary-deep">{shipment.batch}</p>
+            <p className="text-xs font-bold uppercase text-primary-deep">
+              {shipment.flag} {shipment.batch}
+            </p>
             <h2 className="font-display text-base sm:text-lg font-bold text-foreground truncate">
               {shipment.item}
             </h2>
@@ -34,7 +37,7 @@ function ShipmentJourneyContent({
         <div className="mt-4 rounded-lg bg-surface/80 p-3">
           <p className="text-xs text-muted-foreground">Nomor Resi / Tracking</p>
           <p className="mt-0.5 font-mono text-sm font-bold text-foreground">
-            CECIZ-{shipment.batch}-ID
+            {shipment.resi?.[0] || "Menunggu input nomor resi dari Admin"}
           </p>
         </div>
       </div>
@@ -48,7 +51,7 @@ function ShipmentJourneyContent({
               <div
                 className={`absolute left-0 right-0 top-3 h-0.5 ${
                   i <= current ? "bg-primary" : "bg-border"
-                } ${i === 0 ? "left-1/2" : ""} ${i === 5 ? "right-1/2" : ""}`}
+                } ${i === 0 ? "left-1/2" : ""} ${i === trackingStages.length - 1 ? "right-1/2" : ""}`}
               />
               <span
                 className={`relative z-10 grid size-6 place-items-center rounded-full transition-colors ${
@@ -82,7 +85,9 @@ function ShipmentJourneyContent({
             <div>
               <p className="font-bold text-foreground text-sm">{shipment.status}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Updated 17 Sep 2026, 14:32 WIB
+                {shipment.updatedAt && shipment.updatedAt !== "-"
+                  ? `Diperbarui ${shipment.updatedAt}`
+                  : `Gudang asal: ${shipment.whName}`}
               </p>
             </div>
           </div>
@@ -93,23 +98,52 @@ function ShipmentJourneyContent({
 }
 
 export function TrackingPage() {
-  const shipments = orders.filter((o) =>
-    ["Arrived Warehouse", "OTW Indonesia", "Arrived Indonesia"].includes(o.status)
-  );
-  const [selected, setSelected] = useState(shipments[1] ?? shipments[0]);
+  const { data: shipments = [], isLoading } = useBuyerTrackingQuery();
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
-  if (!selected) return null;
+  const selected = shipments.find((s) => s.id === selectedId) ?? shipments[0];
 
-  const current =
-    selected.status === "Arrived Warehouse"
-      ? 1
-      : selected.status === "OTW Indonesia"
-      ? 2
-      : 3;
+  if (isLoading) {
+    return (
+      <AppShell>
+        <PageHeader
+          title="Tracking"
+          description="Live progress pengiriman batch dari Admin CECIZ GO."
+        />
+        <div className="h-56 animate-pulse rounded-xl border border-[#E3EAF4] bg-white/70 p-6" />
+      </AppShell>
+    );
+  }
 
-  const handleCardClick = (s: typeof selected) => {
-    setSelected(s);
+  if (!selected) {
+    return (
+      <AppShell>
+        <PageHeader
+          title="Tracking"
+          description="Live progress pengiriman batch dari Admin CECIZ GO."
+          action={
+            <span
+              className="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground"
+              title="Read-only tracking"
+            >
+              <LockKeyhole className="size-4" />
+            </span>
+          }
+        />
+        <EmptyState
+          title="Belum ada paket dalam pengiriman"
+          description="Saat pesananmu masuk proses pengiriman oleh Admin, tahapan tracking live akan tampil di sini."
+        />
+      </AppShell>
+    );
+  }
+
+  const current = selected.stageIndex;
+
+  const handleCardClick = (s: NormalizedOrder) => {
+    setSelectedId(s.id);
     setMobileDetailOpen(true);
   };
 
@@ -117,7 +151,7 @@ export function TrackingPage() {
     <AppShell>
       <PageHeader
         title="Tracking"
-        description="Live progress shared by CECIZ GO. Tracking is read only."
+        description="Live progress pengiriman batch yang diperbarui oleh Admin CECIZ GO."
         action={
           <span
             className="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground"

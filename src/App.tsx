@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import { BuyerProvider, useBuyer } from "@/context/buyer-context";
 import { LoginPage } from "@/pages/login";
@@ -12,8 +13,30 @@ import { HistoryPage } from "@/pages/history";
 import { NotificationsPage } from "@/pages/notifications";
 import { ProfilePage } from "@/pages/profile";
 
+function ProtectedRoute({ children }: { children: ReactNode }) {
+  const { isLoggedIn, isAuthLoading, profile } = useBuyer();
+
+  if (isAuthLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm font-semibold text-muted-foreground">
+        Memeriksa sesi akun...
+      </div>
+    );
+  }
+
+  if (!isLoggedIn) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (profile.onboardingStatus !== "approved") {
+    return <Navigate to="/onboarding" replace />;
+  }
+
+  return <>{children}</>;
+}
+
 function AppRoutes() {
-  const { isLoggedIn, profile } = useBuyer();
+  const { isLoggedIn, isAuthLoading, profile } = useBuyer();
 
   return (
     <Routes>
@@ -21,7 +44,11 @@ function AppRoutes() {
       <Route
         path="/login"
         element={
-          isLoggedIn ? (
+          isAuthLoading ? (
+            <div className="flex min-h-screen items-center justify-center bg-background text-sm font-semibold text-muted-foreground">
+              Memeriksa sesi akun...
+            </div>
+          ) : isLoggedIn ? (
             profile.onboardingStatus === "approved" ? (
               <Navigate to="/" replace />
             ) : (
@@ -33,15 +60,32 @@ function AppRoutes() {
         }
       />
 
-      {/* Onboarding / Register Route */}
-      <Route path="/onboarding" element={<OnboardingPage />} />
-      <Route path="/register" element={<OnboardingPage />} />
+      {/* Onboarding / Register Route (hanya untuk buyer yang sudah login Google tapi belum onboarding) */}
+      <Route
+        path="/onboarding"
+        element={
+          isAuthLoading ? (
+            <div className="flex min-h-screen items-center justify-center bg-background text-sm font-semibold text-muted-foreground">
+              Memeriksa sesi akun...
+            </div>
+          ) : !isLoggedIn ? (
+            <Navigate to="/login" replace />
+          ) : (
+            <OnboardingPage />
+          )
+        }
+      />
+      <Route path="/register" element={<Navigate to="/onboarding" replace />} />
 
       {/* Buyer Portal Routes */}
       <Route
         path="/"
         element={
-          isLoggedIn ? (
+          isAuthLoading ? (
+            <div className="flex min-h-screen items-center justify-center bg-background text-sm font-semibold text-muted-foreground">
+              Memeriksa sesi akun...
+            </div>
+          ) : isLoggedIn ? (
             profile.onboardingStatus === "approved" ? (
               <DashboardPage />
             ) : (
@@ -53,15 +97,71 @@ function AppRoutes() {
         }
       />
       <Route path="/dashboard" element={<Navigate to="/" replace />} />
-      <Route path="/orders" element={<OrdersPage />} />
-      <Route path="/orders/:orderId" element={<OrderDetailPage />} />
-      <Route path="/invoices" element={<TaxesPage />} />
+      <Route
+        path="/orders"
+        element={
+          <ProtectedRoute>
+            <OrdersPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/orders/:orderId"
+        element={
+          <ProtectedRoute>
+            <OrderDetailPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/invoices"
+        element={
+          <ProtectedRoute>
+            <TaxesPage />
+          </ProtectedRoute>
+        }
+      />
       <Route path="/taxes" element={<Navigate to="/invoices" replace />} />
-      <Route path="/payments" element={<PaymentsPage />} />
-      <Route path="/tracking" element={<TrackingPage />} />
-      <Route path="/history" element={<HistoryPage />} />
-      <Route path="/notifications" element={<NotificationsPage />} />
-      <Route path="/profile" element={<ProfilePage />} />
+      <Route
+        path="/payments"
+        element={
+          <ProtectedRoute>
+            <PaymentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tracking"
+        element={
+          <ProtectedRoute>
+            <TrackingPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/history"
+        element={
+          <ProtectedRoute>
+            <HistoryPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/notifications"
+        element={
+          <ProtectedRoute>
+            <NotificationsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <ProfilePage />
+          </ProtectedRoute>
+        }
+      />
 
       {/* Catch-all */}
       <Route path="*" element={<Navigate to="/" replace />} />

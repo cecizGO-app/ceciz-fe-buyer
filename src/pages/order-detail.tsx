@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft, Check, Circle, Truck } from "lucide-react";
-import { AppShell, PageHeader, StatusBadge } from "@/components/buyer-ui";
-import { Button } from "@/components/ui/button";
-import { orders } from "@/lib/mock-data";
+import { AppShell, EmptyState, PageHeader, StatusBadge } from "@/components/buyer-ui";
 import { PayDialog } from "@/components/pay-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  useBuyerOrderDetailQuery,
+  useBuyerOrdersQuery,
+} from "@/hooks/use-buyer-queries";
+import type { PaymentStatus } from "@/lib/mock-data";
 
 const stages = [
   "Order submitted",
@@ -18,21 +22,51 @@ const stages = [
 
 export function OrderDetailPage() {
   const { orderId } = useParams();
-  const o = orders.find((x) => x.id === orderId) ?? orders[0];
-  const [pay, setPay] = useState(o.payment);
+  const { data: detailOrder, isLoading: isDetailLoading } = useBuyerOrderDetailQuery(orderId);
+  const { data: ordersList = [], isLoading: isListLoading } = useBuyerOrdersQuery();
+
+  const o = detailOrder ?? ordersList.find((x) => x.id === orderId) ?? null;
+  const [submittedPay, setSubmittedPay] = useState<PaymentStatus | null>(null);
+
+  if (isDetailLoading && isListLoading) {
+    return (
+      <AppShell>
+        <div className="h-64 animate-pulse rounded-xl border border-[#E3EAF4] bg-white/70 p-6" />
+      </AppShell>
+    );
+  }
+
+  if (!o) {
+    return (
+      <AppShell>
+        <Button asChild variant="ghost" size="sm" className="mb-4 -ml-2 font-bold">
+          <Link to="/orders">
+            <ArrowLeft className="size-4" />
+            Back to orders
+          </Link>
+        </Button>
+        <EmptyState
+          title="Pesanan tidak ditemukan"
+          description="Data pesanan tidak ditemukan atau belum tersedia di akun kamu."
+        />
+      </AppShell>
+    );
+  }
+
+  const pay = submittedPay ?? o.payment;
 
   const current =
-    o.status === "Ordered"
-      ? 2
-      : o.status === "Arrived Warehouse"
-      ? 3
-      : o.status === "OTW Indonesia"
-      ? 4
-      : o.status === "Arrived Indonesia"
-      ? 5
-      : o.status === "Completed"
+    o.status === "Completed"
       ? 6
-      : 1;
+      : o.status === "Arrived Indonesia"
+        ? 5
+        : o.status === "OTW Indonesia"
+          ? 4
+          : o.status === "Arrived Warehouse"
+            ? 3
+            : pay === "Paid"
+              ? 2
+              : 0;
 
   return (
     <AppShell>
@@ -117,39 +151,38 @@ export function OrderDetailPage() {
               <StatusBadge status={pay} />
             </div>
 
-            {(pay === "Unpaid" || pay === "Overdue") && (
+            {(pay === "Unpaid" || pay === "Overdue") && (o.invoiceId || o.invoice !== "-") && (
               <div className="mt-4 border-t border-border pt-4">
                 <p className="mb-3 text-xs text-muted-foreground">
-                  Upload your order payment proof so admin can verify it.
+                  Unggah bukti pembayaran pesanan agar dapat diverifikasi oleh Admin.
                 </p>
                 <PayDialog
                   total={o.total}
+                  invoiceId={o.invoiceId || o.invoice}
                   label="Upload Payment Proof"
                   title="Pay order"
-                  onClosed={() => setPay("Pending Verification")}
+                  onClosed={() => setSubmittedPay("Pending Verification")}
                 />
               </div>
             )}
 
             {pay === "Pending Verification" && (
               <p className="mt-3 rounded-lg bg-cream p-3 text-xs text-cream-foreground">
-                Your proof is waiting for admin verification.
+                Bukti pembayaran kamu sedang menunggu verifikasi Admin.
               </p>
             )}
           </div>
 
-          {o.status !== "Ordered" && (
-            <Button
-              asChild
-              size="lg"
-              className="w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
-            >
-              <Link to="/tracking">
-                <Truck className="size-4" />
-                View Tracking
-              </Link>
-            </Button>
-          )}
+          <Button
+            asChild
+            size="lg"
+            className="w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
+          >
+            <Link to="/tracking">
+              <Truck className="size-4" />
+              View Tracking
+            </Link>
+          </Button>
         </aside>
       </div>
     </AppShell>

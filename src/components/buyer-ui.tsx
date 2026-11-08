@@ -18,6 +18,8 @@ import {
 import type { ReactNode } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
+import { useBuyer } from "@/context/buyer-context";
+import { useUnreadNotificationsCountQuery } from "@/hooks/use-buyer-queries";
 import { cn } from "@/lib/utils";
 import type { OrderStatus, PaymentStatus } from "@/lib/mock-data";
 
@@ -34,6 +36,17 @@ const nav = [
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const path = location.pathname;
+  const { profile, hasBackendSession } = useBuyer();
+  const { data: unreadCount = 0 } = useUnreadNotificationsCountQuery(hasBackendSession);
+
+  const initials = (profile.name || profile.email || "B")
+    .trim()
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <div className="min-h-screen bg-background pb-24 text-foreground transition-colors duration-200 lg:pb-0">
@@ -101,16 +114,27 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <Link to="/notifications">
                   <Bell className="size-4.5" />
-                  <span className="absolute right-2 top-2 size-2 rounded-full bg-[#E53E3E] ring-2 ring-card" />
+                  {unreadCount > 0 && (
+                    <span className="absolute right-2 top-2 size-2 rounded-full bg-[#E53E3E] ring-2 ring-card" />
+                  )}
                 </Link>
               </Button>
 
               {/* Profile Avatar */}
               <Link
                 to="/profile"
-                className="grid size-9 place-items-center rounded-xl bg-cream text-xs font-extrabold text-cream-foreground transition-transform hover:scale-105 border border-border shadow-xs"
+                className="grid size-9 place-items-center overflow-hidden rounded-xl bg-cream text-xs font-extrabold text-cream-foreground transition-transform hover:scale-105 border border-border shadow-xs"
               >
-                NA
+                {profile.image ? (
+                  <img
+                    src={profile.image}
+                    alt={profile.name || "Profile"}
+                    className="size-full object-cover"
+                    referrerPolicy="no-referrer"
+                  />
+                ) : (
+                  initials
+                )}
               </Link>
             </div>
           </div>

@@ -528,13 +528,13 @@ export const notifications = [
   },
 ];
 
-// Tracking stages from Lovable prototype
+// 6 Tahap Tracking sesuai enum TrackingStatus pada ceciz-backend
 export const trackingStages = [
-  "Seller",
-  "Warehouse",
+  "PO / Seller",
+  "OTW Warehouse",
+  "At Warehouse",
   "OTW Indonesia",
   "Arrived Indonesia",
-  "Admin",
   "Completed",
 ];
 

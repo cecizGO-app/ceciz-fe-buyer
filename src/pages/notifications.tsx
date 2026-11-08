@@ -1,9 +1,12 @@
-import { useState } from "react";
 import { Link } from "react-router";
 import { AlarmClock, ArrowLeft, Bell, FileText, Receipt, Truck, WalletCards } from "lucide-react";
-import { AppShell, PageHeader } from "@/components/buyer-ui";
+import { AppShell, EmptyState, PageHeader } from "@/components/buyer-ui";
 import { Button } from "@/components/ui/button";
-import { notifications as initialNotifications } from "@/lib/mock-data";
+import {
+  useBuyerNotificationsQuery,
+  useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
+} from "@/hooks/use-buyer-queries";
 
 const icons = {
   invoice: FileText,
@@ -14,11 +17,11 @@ const icons = {
 };
 
 export function NotificationsPage() {
-  const [notifs, setNotifs] = useState(initialNotifications);
+  const { data: notifs = [], isLoading } = useBuyerNotificationsQuery();
+  const markReadMutation = useMarkNotificationReadMutation();
+  const markAllReadMutation = useMarkAllNotificationsReadMutation();
 
-  const handleMarkAllRead = () => {
-    setNotifs((prev) => prev.map((n) => ({ ...n, unread: false })));
-  };
+  const hasUnread = notifs.some((n) => n.unread);
 
   return (
     <AppShell>
@@ -31,44 +34,68 @@ export function NotificationsPage() {
 
       <PageHeader
         title="Notifications"
-        description="Important updates about your orders."
+        description="Notifikasi terbaru seputar batch, invoice, verifikasi pembayaran, dan tracking dari Admin."
         action={
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleMarkAllRead}
-            className="font-bold cursor-pointer"
-          >
-            Mark all read
-          </Button>
+          hasUnread ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={markAllReadMutation.isPending}
+              onClick={() => markAllReadMutation.mutate()}
+              className="font-bold cursor-pointer"
+            >
+              Mark all read
+            </Button>
+          ) : undefined
         }
       />
 
-      <div className="space-y-3">
-        {notifs.map((n) => {
-          const Icon = icons[n.type as keyof typeof icons] ?? Bell;
-          return (
-            <article
-              key={n.title}
-              className={`relative grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4 shadow-card transition ${
-                n.unread ? "border-primary/40 bg-card" : "border-border"
-              }`}
-            >
-              {n.unread && (
-                <span className="absolute right-4 top-4 size-2 rounded-full bg-alert ring-2 ring-background" />
-              )}
-              <span className="grid size-10 place-items-center rounded-xl bg-primary-soft text-primary-deep">
-                <Icon className="size-5" />
-              </span>
-              <div className="min-w-0 pr-4">
-                <p className="font-semibold text-foreground">{n.title}</p>
-                <p className="mt-1 text-sm text-muted-foreground">{n.detail}</p>
-                <p className="mt-2 text-xs font-medium text-muted-foreground">{n.time}</p>
-              </div>
-            </article>
-          );
-        })}
-      </div>
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="h-24 animate-pulse rounded-xl border border-[#E3EAF4] bg-white/70 p-4"
+            />
+          ))}
+        </div>
+      ) : notifs.length > 0 ? (
+        <div className="space-y-3">
+          {notifs.map((n) => {
+            const Icon = icons[n.type as keyof typeof icons] ?? Bell;
+            return (
+              <article
+                key={n.id}
+                onClick={() => {
+                  if (n.unread) {
+                    markReadMutation.mutate(n.id);
+                  }
+                }}
+                className={`relative grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4 shadow-card transition ${
+                  n.unread ? "border-primary/40 bg-card cursor-pointer" : "border-border"
+                }`}
+              >
+                {n.unread && (
+                  <span className="absolute right-4 top-4 size-2 rounded-full bg-alert ring-2 ring-background" />
+                )}
+                <span className="grid size-10 place-items-center rounded-xl bg-primary-soft text-primary-deep">
+                  <Icon className="size-5" />
+                </span>
+                <div className="min-w-0 pr-4">
+                  <p className="font-semibold text-foreground">{n.title}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{n.detail}</p>
+                  <p className="mt-2 text-xs font-medium text-muted-foreground">{n.time}</p>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <EmptyState
+          title="Belum ada notifikasi"
+          description="Update terbaru dari Admin seputar tagihan, pembayaran, dan pengiriman paketmu akan muncul di sini."
+        />
+      )}
     </AppShell>
   );
 }

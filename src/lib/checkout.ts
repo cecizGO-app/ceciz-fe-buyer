@@ -8,12 +8,12 @@ export type CheckoutConfig = {
 };
 
 export const initialCheckout: CheckoutConfig = {
-  formUrl: "https://forms.gle/cecizgo-demo-checkout",
+  formUrl: "",
   shopeeUrl: "https://shopee.co.id/cecizgo.official",
   formOpen: true,
   shopeeOpen: true,
-  starts: "2026-10-12",
-  ends: "2026-10-25",
+  starts: "2026-01-01",
+  ends: "2027-12-31",
 };
 
 export function validLink(url: string, kind: "form" | "shopee") {

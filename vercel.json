@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/ceciz-go-post",
+      "destination": "https://ceciz-backend.vercel.app/api/auth/sign-in/social"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "https://ceciz-backend.vercel.app/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
