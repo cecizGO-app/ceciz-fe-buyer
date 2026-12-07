@@ -8,11 +8,15 @@ const stats = [
 ];
 
 export function PublicStats() {
-  const [progress, setProgress] = useState(1);
+  const [progress, setProgress] = useState(() =>
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? 1
+      : 0
+  );
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    setProgress(0);
     const start = performance.now();
     let frame = 0;
     const tick = (now: number) => {

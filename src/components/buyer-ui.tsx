@@ -1,9 +1,11 @@
 import { Link, useLocation } from "react-router";
 import {
+  AlertCircle,
   Bell,
   Boxes,
   ChevronRight,
   CircleDollarSign,
+  Clock3,
   FileText,
   History,
   Home,
@@ -21,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { useBuyer } from "@/context/buyer-context";
 import { useUnreadNotificationsCountQuery } from "@/hooks/use-buyer-queries";
 import { cn } from "@/lib/utils";
-import type { OrderStatus, PaymentStatus } from "@/lib/mock-data";
+import type { OrderStatus, PaymentStatus } from "@/types";
 
 const nav = [
   { label: "Home", to: "/", icon: Home },
@@ -102,9 +104,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="inline-flex items-center rounded-full border border-border bg-primary-soft px-3.5 py-1 text-xs font-bold text-foreground">
                 Buyer Portal
               </span>
+              {profile.selectedGo && (
+                <span className="inline-flex items-center rounded-full border border-border bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+                  {profile.selectedGo}
+                </span>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {/* Notifications */}
               <Button
                 variant="ghost"
                 size="icon"
@@ -120,7 +126,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
               </Button>
 
-              {/* Profile Avatar */}
               <Link
                 to="/profile"
                 className="grid size-9 place-items-center overflow-hidden rounded-xl bg-cream text-xs font-extrabold text-cream-foreground transition-transform hover:scale-105 border border-border shadow-xs"
@@ -139,17 +144,52 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</main>
+
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {profile.approvalStatus === "PENDING" && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F6D28A] bg-[#FFF2D6] px-4 py-3 text-xs text-[#7A4F00]">
+              <div className="flex items-center gap-2.5">
+                <Clock3 className="size-4 shrink-0" />
+                <span>
+                  Akun kamu berstatus <strong>Pending Approval</strong>. Pesanan PO baru akan aktif
+                  setelah Admin memverifikasi ID LINE & Group LINE kamu.
+                </span>
+              </div>
+              <Link to="/profile" className="font-bold underline hover:no-underline">
+                Cek Status di Profile
+              </Link>
+            </div>
+          )}
+
+          {profile.approvalStatus === "REJECTED" && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F6B8B8] bg-[#FDE3E3] px-4 py-3 text-xs text-[#9B2C2C]">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>
+                  Pengajuan akun ditolak
+                  {profile.approvalRejectReason ? `: ${profile.approvalRejectReason}` : "."} Perbarui
+                  ID LINE & Group LINE untuk mengajukan ulang.
+                </span>
+              </div>
+              <Link to="/profile" className="font-bold underline hover:no-underline">
+                Perbarui Profil
+              </Link>
+            </div>
+          )}
+
+          {children}
+        </main>
       </div>
 
-      {/* Mobile Bottom Navigation (5 items) */}
+      {/* Mobile Bottom Navigation */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E3EAF4] bg-[#FFFFFF]/95 px-2 pb-[max(.5rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_25px_rgba(41,69,106,0.06)] backdrop-blur-xl lg:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5">
           {nav
             .slice(0, 4)
             .concat(nav.slice(6))
             .map(({ label, to, icon: Icon }) => {
-              const short = label === "My Orders" ? "Orders" : label === "Tagihan Tax" ? "Tax" : label;
+              const short =
+                label === "My Orders" ? "Orders" : label === "Tagihan Tax" ? "Tax" : label;
               const active = to === "/" ? path === "/" || path === "/dashboard" : path.startsWith(to);
               return (
                 <Link
@@ -202,29 +242,34 @@ export function PageHeader({
 }
 
 const statusStyles: Record<string, string> = {
-  // Paid / Approved (#DDF4E8, teks #1E6B4A, border #B7E4CD)
+  // Paid / Approved / Done
   Paid: "bg-[#DDF4E8] text-[#1E6B4A] border border-[#B7E4CD]",
   Approved: "bg-[#DDF4E8] text-[#1E6B4A] border border-[#B7E4CD]",
   Ready: "bg-[#DDF4E8] text-[#1E6B4A] border border-[#B7E4CD]",
   Completed: "bg-[#DDF4E8] text-[#1E6B4A] border border-[#B7E4CD]",
 
-  // Pending / Arrived (#FFF2D6, teks #7A4F00, border #F6D28A)
+  // Pending / Arrived / Bisa di CO
   Pending: "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
   "Pending Verification": "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
+  "Arrived WH Luar": "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
   "Arrived Warehouse": "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
   "Arrived Indonesia": "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
+  "Bisa di CO": "bg-[#DDF4E8] text-[#1E6B4A] border border-[#B7E4CD]",
 
-  // OTW / Ordered (#E2ECF9, teks #29456A, border #ADC9EE)
+  // Active / In transit
   Ordered: "bg-[#E2ECF9] text-[#29456A] border border-[#ADC9EE]",
+  "On Seller Hand": "bg-[#E2ECF9] text-[#29456A] border border-[#ADC9EE]",
   "OTW Indonesia": "bg-[#E2ECF9] text-[#29456A] border border-[#ADC9EE]",
   Open: "bg-[#E2ECF9] text-[#29456A] border border-[#ADC9EE]",
 
-  // Unpaid / Rejected (#FDE3E3, teks #9B2C2C, border #F6B8B8)
+  // Unpaid / Rejected / Overdue / Cancelled
   Unpaid: "bg-[#FDE3E3] text-[#9B2C2C] border border-[#F6B8B8]",
   Overdue: "bg-[#FDE3E3] text-[#9B2C2C] border border-[#F6B8B8]",
   Rejected: "bg-[#FDE3E3] text-[#9B2C2C] border border-[#F6B8B8]",
+  Cancelled: "bg-[#FDE3E3] text-[#9B2C2C] border border-[#F6B8B8]",
 
-  // Neutral (#EEF1F6, teks #4A5A74, border #D5DCE8)
+  // Neutral / Price Pending
+  "Price Pending": "bg-[#EEF1F6] text-[#4A5A74] border border-[#D5DCE8]",
   Neutral: "bg-[#EEF1F6] text-[#4A5A74] border border-[#D5DCE8]",
 };
 
@@ -311,6 +356,37 @@ export function EmptyState({
       </span>
       <h3 className="mt-4 text-base font-bold text-[#1E3A66]">{title}</h3>
       <p className="mx-auto mt-1 max-w-xs text-sm text-[#5B6B85]">{description}</p>
+    </div>
+  );
+}
+
+export function ErrorState({
+  title = "Gagal memuat data",
+  message = "Terjadi kesalahan saat mengambil data dari server.",
+  onRetry,
+}: {
+  title?: string;
+  message?: string;
+  onRetry?: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      className="rounded-xl border border-[#F6B8B8] bg-[#FDE3E3]/60 px-6 py-8 text-center"
+    >
+      <p className="text-base font-bold text-[#9B2C2C]">{title}</p>
+      <p className="mx-auto mt-1 max-w-md text-sm text-[#9B2C2C]/90">{message}</p>
+      {onRetry && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onRetry}
+          className="mt-4 border-[#F6B8B8] bg-white font-bold text-[#9B2C2C] hover:bg-[#FFF5F5] cursor-pointer"
+        >
+          Coba Lagi
+        </Button>
+      )}
     </div>
   );
 }

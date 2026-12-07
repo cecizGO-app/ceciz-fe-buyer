@@ -1,13 +1,16 @@
 import { createAuthClient } from "better-auth/react";
 
-export const AUTH_BASE_URL =
+const baseURL = (
   import.meta.env.VITE_AUTH_URL ||
   import.meta.env.VITE_API_BASE_URL ||
-  "https://ceciz-backend.vercel.app";
+  (import.meta.env.DEV ? "http://localhost:3005" : window.location.origin)
+).replace(/\/$/, "");
 
 export const authClient = createAuthClient({
-  baseURL: AUTH_BASE_URL,
+  baseURL,
   fetchOptions: {
     credentials: "include",
   },
 });
+
+export const { signIn, signUp, signOut, useSession } = authClient;

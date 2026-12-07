@@ -3,6 +3,7 @@ import { ArrowRight, CalendarClock, Truck } from "lucide-react";
 import {
   AppShell,
   EmptyState,
+  ErrorState,
   OrderCard,
   PageHeader,
   SummaryIcon,
@@ -12,6 +13,8 @@ import { OpenBatchesSection } from "@/components/open-batches-section";
 import { Button } from "@/components/ui/button";
 import { useBuyer } from "@/context/buyer-context";
 import {
+  mergeOrderWithTracking,
+  taxToBill,
   useBuyerInvoicesQuery,
   useBuyerNotificationsQuery,
   useBuyerOrdersQuery,
@@ -19,40 +22,42 @@ import {
   useBuyerTrackingQuery,
   useUnreadNotificationsCountQuery,
 } from "@/hooks/use-buyer-queries";
-import type { Bill } from "@/lib/mock-data";
+import type { Bill } from "@/types";
 
 export function DashboardPage() {
   const { profile, hasBackendSession } = useBuyer();
 
-  const { data: orders = [], isLoading: isOrdersLoading } = useBuyerOrdersQuery();
-  const { data: apiInvoices = [] } = useBuyerInvoicesQuery();
-  const { data: apiTaxes = [] } = useBuyerTaxesQuery();
-  const { data: apiTracking = [] } = useBuyerTrackingQuery();
-  const { data: notifications = [] } = useBuyerNotificationsQuery();
+  const {
+    data: orders = [],
+    isLoading: isOrdersLoading,
+    isError: isOrdersError,
+    error: ordersError,
+    refetch: refetchOrders,
+  } = useBuyerOrdersQuery(undefined, hasBackendSession);
+  const { data: apiInvoices = [] } = useBuyerInvoicesQuery(undefined, hasBackendSession);
+  const { data: apiTaxes = [] } = useBuyerTaxesQuery(undefined, hasBackendSession);
+  const { data: apiTracking = [] } = useBuyerTrackingQuery(undefined, hasBackendSession);
+  const { data: notifications = [] } = useBuyerNotificationsQuery(undefined, hasBackendSession);
   const { data: unreadCountApi } = useUnreadNotificationsCountQuery(hasBackendSession);
 
-  const bills: Bill[] = [
-    ...apiInvoices,
-    ...apiTaxes.map((t) => ({
-      id: t.id,
-      type: "Tax Payment" as const,
-      batch: t.batch,
-      country: t.country,
-      flag: t.flag,
-      summary: `Tax · ${t.batch}`,
-      total: t.total,
-      due: t.due,
-      status: t.status,
-      breakdown: [],
-    })),
-  ];
+  const trackingByBatch = new Map(apiTracking.map((t) => [t.batchId, t]));
+  const enrichedOrders = orders.map((o) => mergeOrderWithTracking(o, trackingByBatch));
 
-  const active = orders.filter((o) => o.status !== "Completed");
-  const unpaidBills = bills.filter((b) => b.status === "Unpaid" || b.status === "Overdue");
+  const bills: Bill[] = [...apiInvoices, ...apiTaxes.map(taxToBill)];
+
+  const active = enrichedOrders.filter(
+    (o) => o.status !== "Completed" && o.status !== "Cancelled"
+  );
+  const unpaidBills = bills.filter(
+    (b) => b.available && (b.status === "Unpaid" || b.status === "Overdue")
+  );
   const nextBill = unpaidBills[0] || null;
 
   const arrivedCount = active.filter(
-    (o) => o.status === "Arrived Warehouse" || o.status === "Arrived Indonesia"
+    (o) =>
+      o.rawTrackingStatus === "ARRIVED_WH_LUAR" ||
+      o.rawTrackingStatus === "ARRIVED_WH_INA" ||
+      o.rawTrackingStatus === "BISA_DI_CO"
   ).length;
 
   const unreadUpdates =
@@ -125,7 +130,12 @@ export function DashboardPage() {
           </Button>
         </div>
 
-        {isOrdersLoading ? (
+        {isOrdersError ? (
+          <ErrorState
+            message={ordersError instanceof Error ? ordersError.message : undefined}
+            onRetry={() => void refetchOrders()}
+          />
+        ) : isOrdersLoading ? (
           <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 2 }).map((_, idx) => (
               <div
@@ -165,7 +175,9 @@ export function DashboardPage() {
                     {nextBill.type === "Tax Payment" ? "Tax" : "Invoice"} · {nextBill.batch}
                   </h3>
                   <p className="mt-1 text-sm sm:text-[15px] font-semibold text-[#5B6B85]">
-                    {nextBill.total}
+                    {nextBill.rawTotalPaid > 0 && nextBill.rawRemainingAmount > 0
+                      ? `Sisa ${nextBill.remainingAmount}`
+                      : nextBill.total}
                     {nextBill.due && nextBill.due !== "-" ? ` · Jatuh tempo ${nextBill.due}` : ""}
                   </p>
                 </>

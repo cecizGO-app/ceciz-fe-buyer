@@ -1,60 +1,69 @@
 import path from "path";
 import type { IncomingMessage, ServerResponse } from "http";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 
-function handleGoogleLoginRedirect(
-	req: IncomingMessage,
-	res: ServerResponse,
-	next: () => void
-) {
-	if (!req.url || !req.url.startsWith("/ceciz-go-login")) {
-		next();
-		return;
-	}
-
-	const callbackURL = "http://localhost:5173/?auth_callback=google";
-
-	fetch("https://ceciz-backend.vercel.app/api/auth/sign-in/social", {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			Accept: "application/json",
-			Origin: "http://localhost:5173",
-		},
-		body: JSON.stringify({
-			provider: "google",
-			callbackURL,
-			disableRedirect: true,
-		}),
-	})
-		.then(async (r) => {
-			const data = (await r.json()) as {
-				url?: string;
-				data?: { url?: string };
-			};
-			const redirectUrl = data?.url || data?.data?.url;
-			if (!redirectUrl) {
-				res.statusCode = 302;
-				res.setHeader("Location", "/onboarding");
-				res.end();
-				return;
-			}
-			const urlObj = new URL(redirectUrl);
-			urlObj.searchParams.set("prompt", "select_account");
-			res.statusCode = 302;
-			res.setHeader("Location", urlObj.toString());
-			res.end();
-		})
-		.catch(() => {
-			res.statusCode = 302;
-			res.setHeader("Location", "/onboarding");
-			res.end();
-		});
+function resolveOrigin(req: IncomingMessage): string {
+	const host = req.headers.host || "localhost:5173";
+	const proto =
+		(req.headers["x-forwarded-proto"] as string | undefined)?.split(",")[0] ||
+		"http";
+	return `${proto}://${host}`;
 }
 
-function cecizOAuthPlugin(): Plugin {
+function createCecizOAuthPlugin(backendTarget: string): Plugin {
+	const handleGoogleLoginRedirect = (
+		req: IncomingMessage,
+		res: ServerResponse,
+		next: () => void,
+	) => {
+		if (!req.url || !req.url.startsWith("/ceciz-go-login")) {
+			next();
+			return;
+		}
+
+		const origin = resolveOrigin(req);
+		const callbackURL = `${origin}/?auth_callback=google`;
+
+		fetch(`${backendTarget}/api/auth/sign-in/social`, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Accept: "application/json",
+				Origin: origin,
+			},
+			body: JSON.stringify({
+				provider: "google",
+				callbackURL,
+				disableRedirect: true,
+			}),
+		})
+			.then(async (r) => {
+				const data = (await r.json()) as {
+					url?: string;
+					data?: { url?: string };
+				};
+				const redirectUrl = data?.url || data?.data?.url;
+				if (!redirectUrl) {
+					res.statusCode = 302;
+					res.setHeader("Location", "/login?auth_error=oauth_unavailable");
+					res.end();
+					return;
+				}
+				const urlObj = new URL(redirectUrl);
+				urlObj.searchParams.set("prompt", "select_account");
+				res.statusCode = 302;
+				res.setHeader("Location", urlObj.toString());
+				res.end();
+			})
+			.catch(() => {
+				res.statusCode = 302;
+				res.setHeader("Location", "/login?auth_error=oauth_failed");
+				res.end();
+			});
+	};
+
 	return {
 		name: "ceciz-oauth-redirect",
 		configureServer(server) {
@@ -66,38 +75,42 @@ function cecizOAuthPlugin(): Plugin {
 	};
 }
 
-const apiProxy = {
-	"/ceciz-go-post": {
-		target: "https://ceciz-backend.vercel.app",
-		changeOrigin: true,
-		secure: true,
-		rewrite: () => "/api/auth/sign-in/social",
-		headers: {
-			Origin: "http://localhost:5173",
-		},
-	},
-	"/api": {
-		target: "https://ceciz-backend.vercel.app",
-		changeOrigin: true,
-		secure: true,
-		headers: {
-			Origin: "http://localhost:5173",
-		},
-	},
-};
-
 // https://vite.dev/config/
-export default defineConfig({
-	plugins: [cecizOAuthPlugin(), react(), tailwindcss()],
-	resolve: {
-		alias: {
-			"@": path.resolve(import.meta.dirname, "./src"),
+export default defineConfig(({ mode }) => {
+	const env = loadEnv(mode, process.cwd(), "");
+	const backendTarget = (
+		env.VITE_API_BASE_URL ||
+		env.VITE_AUTH_URL ||
+		"http://localhost:3005"
+	).replace(/\/$/, "");
+	const isHttpsTarget = backendTarget.startsWith("https://");
+
+	const apiProxy = {
+		"/ceciz-go-post": {
+			target: backendTarget,
+			changeOrigin: true,
+			secure: isHttpsTarget,
+			rewrite: () => "/api/auth/sign-in/social",
 		},
-	},
-	server: {
-		proxy: apiProxy,
-	},
-	preview: {
-		proxy: apiProxy,
-	},
+		"/api": {
+			target: backendTarget,
+			changeOrigin: true,
+			secure: isHttpsTarget,
+		},
+	};
+
+	return {
+		plugins: [createCecizOAuthPlugin(backendTarget), react(), tailwindcss()],
+		resolve: {
+			alias: {
+				"@": path.resolve(import.meta.dirname, "./src"),
+			},
+		},
+		server: {
+			proxy: apiProxy,
+		},
+		preview: {
+			proxy: apiProxy,
+		},
+	};
 });

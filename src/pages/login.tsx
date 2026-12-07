@@ -22,19 +22,12 @@ export function LoginPage() {
   const { showToast } = useBuyer();
   const googleSignIn = useSignInGoogleMutation();
 
+  const authErrorParam =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("auth_error")
+      : null;
+
   const handleGoogleLogin = () => {
-    sessionStorage.removeItem("ceciz_signed_out");
-    const isLocalhost =
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1" ||
-      window.location.hostname === "[::1]";
-
-    if (isLocalhost) {
-      localStorage.setItem("ceciz_oauth_pending", "true");
-      window.location.assign("/ceciz-go-login");
-      return;
-    }
-
     googleSignIn.mutate("/?auth_callback=google", {
       onError: (err) => {
         showToast(err.message || "Gagal menghubungi server Google Login.");
@@ -44,7 +37,7 @@ export function LoginPage() {
 
   return (
     <main className="min-h-screen bg-background text-foreground antialiased">
-      {/* Header persis Lovable */}
+      {/* Header */}
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex h-24 max-w-6xl items-center justify-between gap-3 px-5 sm:px-8">
           <Brand />
@@ -67,7 +60,18 @@ export function LoginPage() {
         </div>
       </header>
 
-      {/* Story Carousel persis Lovable */}
+      {authErrorParam && (
+        <div className="mx-auto max-w-6xl px-5 pt-4 sm:px-8">
+          <p
+            role="alert"
+            className="rounded-xl border border-[#F6B8B8] bg-[#FDE3E3] px-4 py-3 text-sm font-semibold text-[#9B2C2C]"
+          >
+            Login Google gagal atau dibatalkan. Silakan coba masuk kembali.
+          </p>
+        </div>
+      )}
+
+      {/* Story Carousel */}
       <StoryCarousel
         label="Cerita CECIZ GO"
         className="public-carousel"
@@ -174,13 +178,12 @@ export function LoginPage() {
         ]}
       />
 
-      {/* Public Stats persis Lovable */}
+      {/* Public Stats */}
       <PublicStats />
 
-      {/* Marquee Ribbon — continuous seamless loop */}
+      {/* Marquee Ribbon */}
       <section className="overflow-hidden border-y border-[#ADC9EE]/45 bg-[#E2ECF9] py-3.5 select-none" aria-hidden="true">
         <div className="merch-marquee flex items-center">
-          {/* Dual track for 100% continuous infinite loop */}
           <div className="flex shrink-0 items-center gap-5 pr-5 text-sm font-bold text-primary-deep tracking-wide">
             {Array.from({ length: 4 }).map((_, i) => (
               <span key={`a-${i}`} className="inline-flex items-center gap-5 whitespace-nowrap">
@@ -216,10 +219,9 @@ export function LoginPage() {
         </div>
       </section>
 
-      {/* Welcome Neighborhood Section — Enhanced Aesthetic Surface */}
+      {/* Welcome Neighborhood Section */}
       <section className="mx-auto max-w-6xl px-5 py-12 sm:px-8">
         <div className="relative overflow-hidden rounded-3xl border border-[#CCDEF4] bg-gradient-to-br from-[#FFFFFF] via-[#F4F8FD] to-[#E6F0FC] p-7 shadow-[0_4px_24px_rgba(41,69,106,0.06)] sm:p-10">
-          {/* Gentle ambient decorative lighting */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -right-16 -top-16 size-72 rounded-full bg-[#86B0E6]/25 blur-3xl"
@@ -270,7 +272,7 @@ export function LoginPage() {
         </div>
       </section>
 
-      {/* Footer persis Lovable */}
+      {/* Footer */}
       <footer className="border-t border-[#E3EAF4] px-5 py-5 text-center text-xs text-[#5B6B85]">
         CECIZ GO ♡ Made with lots of love.
       </footer>

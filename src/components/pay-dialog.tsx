@@ -19,17 +19,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { getTodayWibDateString } from "@/lib/api";
 import {
   useUploadInvoicePaymentMutation,
   useUploadTaxPaymentMutation,
 } from "@/hooks/use-buyer-queries";
+import type { PaymentMethodType } from "@/types";
+
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB (matches backend uploadPaymentProof)
+const ALLOWED_IMAGE_MIME = ["image/jpeg", "image/png", "image/jpg", "image/webp"];
 
 function parseAmountNumber(raw: string): number {
   const digits = raw.replace(/[^\d]/g, "");
   return Number(digits) || 0;
 }
 
-function mapPaymentMethodEnum(val: string): "BCA" | "QRIS" | "SEABANK" | "SPAY" {
+function mapPaymentMethodEnum(val: string): PaymentMethodType {
   const v = val.toUpperCase();
   if (v === "QRIS") return "QRIS";
   if (v === "SEABANK") return "SEABANK";
@@ -39,19 +44,24 @@ function mapPaymentMethodEnum(val: string): "BCA" | "QRIS" | "SEABANK" | "SPAY" 
 
 export function PayDialog({
   total,
+  defaultAmount,
   label = "Pay Now",
   title = "Confirm payment",
   invoiceId,
   taxId,
+  disabled = false,
   onClosed,
 }: {
   total: string;
+  defaultAmount?: number;
   label?: string;
   title?: string;
   invoiceId?: string;
   taxId?: string;
+  disabled?: boolean;
   onClosed?: () => void;
 }) {
+  const todayWib = getTodayWibDateString();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -59,13 +69,17 @@ export function PayDialog({
   const [fileName, setFileName] = useState<string | null>(null);
   const [method, setMethod] = useState("bca");
   const [amountInput, setAmountInput] = useState<string | null>(null);
+  const [paymentDate, setPaymentDate] = useState<string>(todayWib);
   const [error, setError] = useState<string | null>(null);
 
   const uploadInvoicePayment = useUploadInvoicePaymentMutation();
   const uploadTaxPayment = useUploadTaxPaymentMutation();
   const isSubmitting = uploadInvoicePayment.isPending || uploadTaxPayment.isPending;
 
-  const currentAmount = amountInput ?? total;
+  const initialAmountString =
+    defaultAmount !== undefined && defaultAmount > 0 ? String(Math.round(defaultAmount)) : total;
+  const currentAmount = amountInput ?? initialAmountString;
+  const numericAmount = parseAmountNumber(currentAmount);
 
   useEffect(() => {
     return () => {
@@ -82,6 +96,7 @@ export function PayDialog({
       setPreviewUrl(null);
       setFileName(null);
       setAmountInput(null);
+      setPaymentDate(getTodayWibDateString());
       setError(null);
       if (wasDone) {
         onClosed?.();
@@ -93,15 +108,15 @@ export function PayDialog({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Validasi tipe file
-    if (!["image/jpeg", "image/png", "image/jpg", "image/webp"].includes(file.type)) {
-      setError("Hanya format JPG, PNG, dan WEBP yang didukung.");
+    if (!ALLOWED_IMAGE_MIME.includes(file.type)) {
+      setError("Format file tidak didukung. Harap unggah JPG, PNG, atau WEBP.");
+      e.target.value = "";
       return;
     }
 
-    // Validasi ukuran file (maksimal 5 MB)
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > MAX_FILE_SIZE_BYTES) {
       setError("Ukuran file melebihi batas maksimal 5 MB.");
+      e.target.value = "";
       return;
     }
 
@@ -113,9 +128,19 @@ export function PayDialog({
   };
 
   const handleSubmit = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || isSubmitting) return;
 
-    const numericAmount = parseAmountNumber(currentAmount);
+    if (numericAmount < 1) {
+      setError("Nominal pembayaran harus minimal Rp 1.");
+      return;
+    }
+
+    if (paymentDate > getTodayWibDateString()) {
+      setError("Tanggal pembayaran tidak boleh di masa depan (WIB).");
+      return;
+    }
+
+    setError(null);
     const paymentMethodEnum = mapPaymentMethodEnum(method);
 
     try {
@@ -125,6 +150,7 @@ export function PayDialog({
           proof: selectedFile,
           amount: numericAmount,
           payment_method: paymentMethodEnum,
+          payment_date: paymentDate,
         });
       } else if (invoiceId) {
         await uploadInvoicePayment.mutateAsync({
@@ -132,6 +158,7 @@ export function PayDialog({
           proof: selectedFile,
           amount: numericAmount,
           payment_method: paymentMethodEnum,
+          payment_date: paymentDate,
         });
       }
       setDone(true);
@@ -147,7 +174,10 @@ export function PayDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button className="w-full sm:w-auto bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer">
+        <Button
+          disabled={disabled}
+          className="w-full sm:w-auto bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer disabled:opacity-50"
+        >
           <UploadCloud className="size-4" />
           {label}
         </Button>
@@ -199,16 +229,31 @@ export function PayDialog({
                 </Select>
               </div>
 
-              <div>
-                <Label htmlFor="amount" className="text-xs font-semibold text-[#1E3A66]">
-                  Payment amount
-                </Label>
-                <Input
-                  id="amount"
-                  className="mt-2 h-11 border-[#CCDEF4] rounded-xl text-[#1E3A66]"
-                  value={currentAmount}
-                  onChange={(e) => setAmountInput(e.target.value)}
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="amount" className="text-xs font-semibold text-[#1E3A66]">
+                    Payment amount (IDR)
+                  </Label>
+                  <Input
+                    id="amount"
+                    className="mt-2 h-11 border-[#CCDEF4] rounded-xl text-[#1E3A66]"
+                    value={currentAmount}
+                    onChange={(e) => setAmountInput(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="payment-date" className="text-xs font-semibold text-[#1E3A66]">
+                    Payment date (WIB)
+                  </Label>
+                  <Input
+                    id="payment-date"
+                    type="date"
+                    max={todayWib}
+                    value={paymentDate}
+                    onChange={(e) => setPaymentDate(e.target.value)}
+                    className="mt-2 h-11 border-[#CCDEF4] rounded-xl text-[#1E3A66]"
+                  />
+                </div>
               </div>
 
               <div>
@@ -248,7 +293,7 @@ export function PayDialog({
                     <span className="mt-2 text-sm font-semibold text-[#1E3A66]">
                       Choose a photo
                     </span>
-                    <span className="text-xs text-[#5B6B85]">JPG or PNG, up to 5 MB</span>
+                    <span className="text-xs text-[#5B6B85]">JPG, PNG, or WEBP up to 5 MB</span>
                   </label>
                 )}
 
@@ -261,7 +306,7 @@ export function PayDialog({
                 />
 
                 {error && (
-                  <div className="mt-2 flex items-center gap-1.5 text-xs text-[#9B2C2C]">
+                  <div role="alert" className="mt-2 flex items-center gap-1.5 text-xs text-[#9B2C2C]">
                     <AlertCircle className="size-4 shrink-0" />
                     <span>{error}</span>
                   </div>
@@ -270,8 +315,8 @@ export function PayDialog({
 
               <Button
                 className="h-11 w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer disabled:opacity-50"
-                onClick={handleSubmit}
-                disabled={!fileName || isSubmitting}
+                onClick={() => void handleSubmit()}
+                disabled={!selectedFile || isSubmitting || numericAmount < 1}
               >
                 {isSubmitting && <Loader2 className="size-4 animate-spin" />}
                 <span>Submit for verification</span>

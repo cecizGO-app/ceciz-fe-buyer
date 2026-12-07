@@ -1,32 +1,41 @@
 import { useState } from "react";
 import { Boxes, ChevronDown, Receipt, WalletCards } from "lucide-react";
-import { AppShell, EmptyState, PageHeader, StatusBadge } from "@/components/buyer-ui";
+import {
+  AppShell,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  StatusBadge,
+} from "@/components/buyer-ui";
 import { PayDialog } from "@/components/pay-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  taxToBill,
   useBuyerHistoryPaymentsQuery,
+  useBuyerInvoiceDetailQuery,
   useBuyerInvoicePaymentsQuery,
   useBuyerInvoicesQuery,
+  useBuyerTaxDetailQuery,
   useBuyerTaxesQuery,
   useBuyerTaxPaymentsQuery,
 } from "@/hooks/use-buyer-queries";
-import type { Bill } from "@/lib/mock-data";
+import { formatRupiah } from "@/lib/api";
+import type { Bill } from "@/types";
 import { cn } from "@/lib/utils";
 
-function BillCard({
-  bill,
-  submitted,
-  onSubmitted,
-}: {
-  bill: Bill;
-  submitted: string[];
-  onSubmitted: () => void;
-}) {
+function BillCard({ bill }: { bill: Bill }) {
   const [open, setOpen] = useState(false);
-  const status = submitted.includes(bill.id) ? ("Pending Verification" as const) : bill.status;
   const isTax = bill.type === "Tax Payment";
 
+  const { data: invDetail } = useBuyerInvoiceDetailQuery(
+    isTax ? undefined : bill.id,
+    open && !isTax
+  );
+  const { data: taxDetail } = useBuyerTaxDetailQuery(
+    isTax ? bill.id : undefined,
+    open && isTax
+  );
   const { data: invAttempts = [] } = useBuyerInvoicePaymentsQuery(
     isTax ? undefined : bill.id,
     open && !isTax
@@ -35,7 +44,38 @@ function BillCard({
     isTax ? bill.id : undefined,
     open && isTax
   );
-  const paymentAttempts = isTax ? taxAttempts : invAttempts;
+
+  const effectiveBill: Bill = isTax
+    ? taxDetail
+      ? taxToBill(taxDetail)
+      : bill
+    : invDetail?.bill ?? bill;
+
+  const paymentAttempts = isTax
+    ? taxDetail?.payments?.length
+      ? taxDetail.payments
+      : taxAttempts
+    : invDetail?.payments?.length
+      ? invDetail.payments
+      : invAttempts;
+
+  const breakdownRows =
+    isTax && taxDetail?.breakdownList?.length
+      ? taxDetail.breakdownList.map((row) => ({
+          label: `${row.batchCode} · ${row.itemDesc} (${row.qty}x ${row.category})`,
+          value: formatRupiah(row.subtotalTax),
+        }))
+      : effectiveBill.breakdown;
+
+  const isPendingProof =
+    effectiveBill.latestPaymentStatus === "PENDING" ||
+    effectiveBill.status === "Pending Verification";
+
+  const canPay =
+    effectiveBill.available &&
+    !isPendingProof &&
+    (effectiveBill.status === "Unpaid" || effectiveBill.status === "Overdue") &&
+    effectiveBill.rawRemainingAmount > 0;
 
   return (
     <article className="rounded-xl border border-border bg-card p-5 shadow-card">
@@ -50,10 +90,10 @@ function BillCard({
             {isTax ? <Receipt className="size-5" /> : <Boxes className="size-5" />}
           </span>
           <div className="min-w-0">
-            <p className="truncate font-display font-bold text-foreground">{bill.id}</p>
+            <p className="truncate font-display font-bold text-foreground">{effectiveBill.id}</p>
             <p className="mt-1 truncate text-sm text-muted-foreground">
-              {bill.flag} Batch {bill.batch}
-              {bill.country ? ` · ${bill.country}` : ""}
+              {effectiveBill.flag} Batch {effectiveBill.batch}
+              {effectiveBill.country ? ` · ${effectiveBill.country}` : ""}
             </p>
             <Badge
               className={cn(
@@ -61,21 +101,28 @@ function BillCard({
                 isTax ? "bg-cream text-cream-foreground" : "bg-lilac text-lilac-foreground"
               )}
             >
-              {bill.type}
+              {effectiveBill.type}
             </Badge>
           </div>
         </div>
-        <StatusBadge status={status} />
+        <StatusBadge status={effectiveBill.status} />
       </div>
 
       <div className="mt-5 grid grid-cols-2 gap-4 border-y border-border py-4 text-sm">
         <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">{isTax ? "Tax amount" : "Batch total"}</p>
-          <p className="mt-1 truncate font-bold text-foreground">{bill.total}</p>
+          <p className="text-xs text-muted-foreground">
+            {isTax ? "Tax amount" : "Batch total"}
+          </p>
+          <p className="mt-1 truncate font-bold text-foreground">{effectiveBill.total}</p>
+          {effectiveBill.rawTotalPaid > 0 && effectiveBill.rawRemainingAmount > 0 && (
+            <p className="mt-0.5 text-[11px] font-semibold text-primary-deep">
+              Sisa: {effectiveBill.remainingAmount}
+            </p>
+          )}
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Deadline</p>
-          <p className="mt-1 font-bold text-foreground">{bill.due}</p>
+          <p className="mt-1 font-bold text-foreground">{effectiveBill.due}</p>
         </div>
       </div>
 
@@ -90,17 +137,27 @@ function BillCard({
 
       {open && (
         <div className="mt-3 rounded-lg bg-muted p-4 text-sm">
-          {bill.breakdown.map((row) => (
-            <div className="flex justify-between gap-4 py-1" key={row.label}>
+          {breakdownRows.map((row, idx) => (
+            <div className="flex justify-between gap-4 py-1" key={`${row.label}-${idx}`}>
               <span className="text-muted-foreground">{row.label}</span>
               <strong className="max-w-[60%] text-right font-semibold text-foreground">
                 {row.value}
               </strong>
             </div>
           ))}
+          {effectiveBill.rawPenaltyAmount > 0 && (
+            <div className="flex justify-between gap-4 py-1 text-xs font-semibold text-destructive">
+              <span>Denda keterlambatan</span>
+              <span>{effectiveBill.penaltyAmount}</span>
+            </div>
+          )}
           <div className="mt-3 flex justify-between border-t border-border pt-3">
-            <span className="font-semibold text-foreground">Total</span>
-            <strong className="text-foreground">{bill.total}</strong>
+            <span className="font-semibold text-foreground">
+              {effectiveBill.rawTotalPaid > 0 ? "Sisa Tagihan" : "Total"}
+            </span>
+            <strong className="text-foreground">
+              {effectiveBill.rawTotalPaid > 0 ? effectiveBill.remainingAmount : effectiveBill.total}
+            </strong>
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
             {isTax
@@ -110,7 +167,9 @@ function BillCard({
 
           {paymentAttempts.length > 0 && (
             <div className="mt-3 space-y-2 border-t border-border pt-3">
-              <p className="text-xs font-bold text-foreground">Status Bukti Pembayaran Terunggah:</p>
+              <p className="text-xs font-bold text-foreground">
+                Status Bukti Pembayaran Terunggah:
+              </p>
               {paymentAttempts.map((att) => (
                 <div
                   key={att.id}
@@ -135,15 +194,34 @@ function BillCard({
         </div>
       )}
 
-      {(status === "Unpaid" || status === "Overdue") && (
+      {!effectiveBill.available && (
+        <p className="mt-4 rounded-lg bg-cream p-3 text-xs font-medium text-cream-foreground">
+          {invDetail?.unavailableMessage ||
+            "Nominal tagihan sedang disiapkan Admin. Upload bukti bayar akan aktif setelah harga tersedia."}
+        </p>
+      )}
+
+      {effectiveBill.rejectReason && !isPendingProof && effectiveBill.status !== "Paid" && (
+        <p className="mt-4 rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-xs font-medium text-destructive">
+          Bukti sebelumnya ditolak: {effectiveBill.rejectReason}. Silakan unggah ulang bukti baru.
+        </p>
+      )}
+
+      {isPendingProof && (
+        <p className="mt-4 rounded-lg bg-cream p-3 text-xs font-medium text-cream-foreground">
+          Bukti pembayaran kamu sedang menunggu verifikasi Admin.
+        </p>
+      )}
+
+      {canPay && (
         <div className="mt-4">
           <PayDialog
-            total={bill.total}
-            invoiceId={isTax ? undefined : bill.id}
-            taxId={isTax ? bill.id : undefined}
+            total={effectiveBill.total}
+            defaultAmount={effectiveBill.rawRemainingAmount}
+            invoiceId={isTax ? undefined : effectiveBill.id}
+            taxId={isTax ? effectiveBill.id : undefined}
             label={isTax ? "Upload Tax Payment" : "Upload Payment Proof"}
             title={isTax ? "Pay tax bill" : "Pay batch bill"}
-            onClosed={onSubmitted}
           />
         </div>
       )}
@@ -152,34 +230,35 @@ function BillCard({
 }
 
 export function PaymentsPage() {
-  const [submitted, setSubmitted] = useState<string[]>([]);
+  const {
+    data: apiInvoices = [],
+    isLoading: isInvLoading,
+    isError: isInvError,
+    error: invError,
+    refetch: refetchInv,
+  } = useBuyerInvoicesQuery();
+  const {
+    data: apiTaxes = [],
+    isLoading: isTaxLoading,
+    isError: isTaxError,
+    error: taxError,
+    refetch: refetchTax,
+  } = useBuyerTaxesQuery();
+  const {
+    data: paymentHistory = [],
+    isLoading: isHistLoading,
+    isError: isHistError,
+    error: histError,
+    refetch: refetchHist,
+  } = useBuyerHistoryPaymentsQuery();
 
-  const { data: apiInvoices = [], isLoading: isInvLoading } = useBuyerInvoicesQuery();
-  const { data: apiTaxes = [], isLoading: isTaxLoading } = useBuyerTaxesQuery();
-  const { data: paymentHistory = [], isLoading: isHistLoading } = useBuyerHistoryPaymentsQuery();
-
-  const bills: Bill[] = [
-    ...apiInvoices,
-    ...apiTaxes.map((t) => ({
-      id: t.id,
-      type: "Tax Payment" as const,
-      batch: t.batch,
-      country: t.country,
-      flag: t.flag || "📦",
-      summary: `Tax bill for batch ${t.batch}`,
-      total: t.total,
-      due: t.due,
-      status: t.status,
-      breakdown: [
-        { label: "Photocard quantity", value: `${t.totalPc} PC` },
-        { label: "Tax amount", value: t.tax },
-        { label: "Non-PC amount", value: t.nonPc },
-      ],
-    })),
-  ];
-
+  const bills: Bill[] = [...apiInvoices, ...apiTaxes.map(taxToBill)];
   const unpaidBills = bills.filter((b) => b.status !== "Paid");
   const isBillsLoading = isInvLoading || isTaxLoading;
+  const isBillsError = isInvError || isTaxError;
+  const billsErrorMessage =
+    (invError instanceof Error ? invError.message : undefined) ||
+    (taxError instanceof Error ? taxError.message : undefined);
 
   return (
     <AppShell>
@@ -198,7 +277,15 @@ export function PaymentsPage() {
         </TabsList>
 
         <TabsContent value="bills" className="space-y-3 mt-0 focus-visible:ring-0">
-          {isBillsLoading ? (
+          {isBillsError ? (
+            <ErrorState
+              message={billsErrorMessage}
+              onRetry={() => {
+                void refetchInv();
+                void refetchTax();
+              }}
+            />
+          ) : isBillsLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 2 }).map((_, idx) => (
                 <div
@@ -213,12 +300,7 @@ export function PaymentsPage() {
                 {unpaidBills.length} tagihan aktif tercatat pada akun kamu.
               </p>
               {unpaidBills.map((bill) => (
-                <BillCard
-                  key={bill.id}
-                  bill={bill}
-                  submitted={submitted}
-                  onSubmitted={() => setSubmitted((s) => [...s, bill.id])}
-                />
+                <BillCard key={bill.id} bill={bill} />
               ))}
             </>
           ) : (
@@ -230,7 +312,12 @@ export function PaymentsPage() {
         </TabsContent>
 
         <TabsContent value="history" className="space-y-3 mt-0 focus-visible:ring-0">
-          {isHistLoading ? (
+          {isHistError ? (
+            <ErrorState
+              message={histError instanceof Error ? histError.message : undefined}
+              onRetry={() => void refetchHist()}
+            />
+          ) : isHistLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 2 }).map((_, idx) => (
                 <div
@@ -242,7 +329,7 @@ export function PaymentsPage() {
           ) : paymentHistory.length > 0 ? (
             <>
               <p className="min-h-6 text-sm text-muted-foreground">
-                Daftar seluruh pembayaran batch & tax yang sudah diverifikasi Admin.
+                Daftar seluruh pembayaran batch yang sudah diverifikasi Admin.
               </p>
               <div className="space-y-3">
                 {paymentHistory.map((p) => (
