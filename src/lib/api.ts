@@ -5,16 +5,19 @@ export const API_BASE_URL =
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
   errors?: Array<{ field?: string; message?: string }>;
 
   constructor(
     message: string,
     status: number,
-    errors?: Array<{ field?: string; message?: string }>
+    errors?: Array<{ field?: string; message?: string }>,
+    code?: string
   ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
+    this.code = code;
     this.errors = errors;
   }
 }
@@ -86,13 +89,30 @@ export async function apiFetch<T = unknown>(
 
   if (!response.ok) {
     const errObj = payload as
-      | { message?: string; error?: string; errors?: Array<{ field?: string; message?: string }> }
+      | {
+          message?: string;
+          error?:
+            | string
+            | {
+                code?: string;
+                message?: string;
+                details?: Array<{ field?: string; message?: string }>;
+              };
+          errors?: Array<{ field?: string; message?: string }>;
+        }
       | null;
+
+    const nestedError =
+      errObj?.error && typeof errObj.error === "object" ? errObj.error : null;
+
     const errMessage =
+      nestedError?.message ||
       errObj?.message ||
-      errObj?.error ||
+      (typeof errObj?.error === "string" ? errObj.error : undefined) ||
       `Request gagal (${response.status} ${response.statusText})`;
-    throw new ApiError(errMessage, response.status, errObj?.errors);
+
+    const errDetails = nestedError?.details || errObj?.errors;
+    throw new ApiError(errMessage, response.status, errDetails, nestedError?.code);
   }
 
   return payload as T;

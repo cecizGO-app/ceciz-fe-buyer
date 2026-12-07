@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Check, ChevronRight, LockKeyhole, MapPin, Package, Truck } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, LockKeyhole, MapPin, Package, Truck } from "lucide-react";
 import { AppShell, EmptyState, PageHeader, StatusBadge } from "@/components/buyer-ui";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -37,15 +38,21 @@ function ShipmentJourneyContent({
         <div className="mt-4 rounded-lg bg-surface/80 p-3">
           <p className="text-xs text-muted-foreground">Nomor Resi / Tracking</p>
           <p className="mt-0.5 font-mono text-sm font-bold text-foreground">
-            {shipment.resi?.[0] || "Menunggu input nomor resi dari Admin"}
+            {shipment.resi?.length ? shipment.resi.join(", ") : "Menunggu input nomor resi dari Admin"}
           </p>
+          {(shipment.boxNo || shipment.whName) && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {shipment.whName}
+              {shipment.boxNo ? ` · Box ${shipment.boxNo}` : ""}
+            </p>
+          )}
         </div>
       </div>
 
       <div className="p-5 sm:p-6 bg-card rounded-b-xl border border-t-0 border-border">
         <h3 className="font-display font-bold text-foreground">Shipment journey</h3>
-        {/* 6 Stages Stepper */}
-        <div className="mt-6 grid grid-cols-6">
+        {/* 7 Stages Stepper sesuai TrackingStatus ceciz-backend */}
+        <div className="mt-6 grid grid-cols-7">
           {trackingStages.map((s, i) => (
             <div key={s} className="relative flex min-w-0 flex-col items-center text-center">
               <div
@@ -89,9 +96,51 @@ function ShipmentJourneyContent({
                   ? `Diperbarui ${shipment.updatedAt}`
                   : `Gudang asal: ${shipment.whName}`}
               </p>
+              {shipment.notes && (
+                <p className="mt-1.5 text-xs text-foreground/90">{shipment.notes}</p>
+              )}
             </div>
           </div>
         </div>
+
+        {shipment.checkoutLinks && (
+          <div className="mt-4 rounded-xl border border-[#B7E4CD] bg-[#DDF4E8]/50 p-4 space-y-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-[#1E6B4A]">
+                Paket Bisa di-CO
+              </p>
+              <p className="mt-0.5 text-xs text-[#1E6B4A]/90">
+                Silakan isi Google Form detail pengiriman terlebih dahulu, lalu lanjutkan checkout Shopee.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {shipment.checkoutLinks.googleFormOpen && shipment.checkoutLinks.googleFormUrl && (
+                <Button asChild size="sm" className="bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold">
+                  <a
+                    href={shipment.checkoutLinks.googleFormUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Isi Google Form
+                    <ExternalLink className="size-3.5" />
+                  </a>
+                </Button>
+              )}
+              {shipment.checkoutLinks.shopeeOpen && shipment.checkoutLinks.shopeeCheckoutUrl && (
+                <Button asChild size="sm" variant="outline" className="border-[#1E6B4A]/30 bg-white font-bold text-[#1E6B4A]">
+                  <a
+                    href={shipment.checkoutLinks.shopeeCheckoutUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Checkout Shopee
+                    <ExternalLink className="size-3.5" />
+                  </a>
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

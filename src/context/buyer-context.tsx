@@ -28,6 +28,18 @@ const LEGACY_FAKE_STRINGS = new Set([
 const PROFILES_BY_EMAIL_KEY = "ceciz_profiles_by_email";
 const SAVED_ONBOARDING_KEY = "ceciz_saved_onboarding";
 
+function lineGroupToSelectedGo(lg?: string | null): "GO 1" | "GO 2" | undefined {
+  if (lg === "GO_2" || lg === "GO 2") return "GO 2";
+  if (lg === "GO_1" || lg === "GO 1") return "GO 1";
+  return undefined;
+}
+
+function selectedGoToLineGroup(go?: "GO 1" | "GO 2"): "GO_1" | "GO_2" | undefined {
+  if (go === "GO 2") return "GO_2";
+  if (go === "GO 1") return "GO_1";
+  return undefined;
+}
+
 function cleanLegacyValue(val?: string | null): string {
   if (!val) return "";
   return LEGACY_FAKE_STRINGS.has(val.trim()) ? "" : val;
@@ -216,6 +228,7 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       updateProfileMutation.mutate({
         name: localProfile.name,
         idLine: localProfile.lineId,
+        lineGroup: selectedGoToLineGroup(localProfile.selectedGo),
         contact: localProfile.phone || undefined,
         address: localProfile.address || undefined,
       });
@@ -271,6 +284,13 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       backendProfile?.idLine || backendProfile?.id_line || backendProfile?.lineId || "";
     const dbPhone = backendProfile?.contact || backendProfile?.phone || "";
     const dbAddress = backendProfile?.address || "";
+    const dbSelectedGo = lineGroupToSelectedGo(
+      backendProfile?.lineGroup || backendProfile?.line_group || backendProfile?.selectedGo
+    );
+    const dbApprovalStatus =
+      backendProfile?.approvalStatus || backendProfile?.approval_status;
+    const dbApprovalRejectReason =
+      backendProfile?.approvalRejectReason ?? backendProfile?.approval_reject_reason ?? null;
 
     const onboardedInDb = Boolean(
       backendProfile?.isOnboarded ||
@@ -293,10 +313,10 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     );
 
     const resolvedName =
+      backendProfile?.name ||
       (cachedAccount?.onboardingStatus === "approved" && cachedAccount.name
         ? cachedAccount.name
         : "") ||
-      backendProfile?.name ||
       sessionData?.user?.name ||
       cachedAccount?.name ||
       "";
@@ -318,11 +338,13 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
         cachedAccount?.image ||
         "",
       selectedGo:
-        backendProfile?.selectedGo ||
+        dbSelectedGo ||
         savedGoForEmail ||
         cachedAccount?.selectedGo ||
         "GO 1",
       onboardingStatus: onboardedInDb ? "approved" : "not_submitted",
+      approvalStatus: dbApprovalStatus || "PENDING",
+      approvalRejectReason: dbApprovalRejectReason,
       isDemoAccount: false,
     };
   }, [localProfile, sessionData, backendProfile]);
@@ -437,8 +459,9 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
           await updateProfileMutation.mutateAsync({
             name: data.lineDn,
             idLine: data.lineId,
-            contact: data.phone,
-            address: data.address,
+            lineGroup: selectedGoToLineGroup(data.selectedGo),
+            contact: data.phone || null,
+            address: data.address || null,
           });
           await completeOnboardingMutation.mutateAsync();
         } catch {
@@ -517,9 +540,10 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
         updateProfileMutation.mutate(
           {
             name: updated.name,
-            contact: updated.phone,
-            idLine: updated.lineId,
-            address: updated.address,
+            contact: updated.phone !== undefined ? updated.phone || null : undefined,
+            idLine: updated.lineId !== undefined ? updated.lineId || null : undefined,
+            lineGroup: selectedGoToLineGroup(updated.selectedGo),
+            address: updated.address !== undefined ? updated.address || null : undefined,
           },
           {
             onSuccess: () => {

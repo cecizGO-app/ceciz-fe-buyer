@@ -10,6 +10,8 @@ export type BadgeVariant =
   | "neutral";
 
 export type OnboardingStatus = "not_submitted" | "pending_approval" | "approved";
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type LineGroupEnum = "GO_1" | "GO_2";
 
 export interface BuyerProfile {
   name: string;
@@ -21,6 +23,8 @@ export interface BuyerProfile {
   image?: string;
   selectedGo: "GO 1" | "GO 2";
   onboardingStatus: OnboardingStatus;
+  approvalStatus?: ApprovalStatus;
+  approvalRejectReason?: string | null;
   isDemoAccount: boolean;
 }
 

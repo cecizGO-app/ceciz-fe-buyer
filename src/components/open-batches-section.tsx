@@ -19,7 +19,7 @@ import {
 } from "@/hooks/use-buyer-queries";
 
 export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
-  const { showToast } = useBuyer();
+  const { profile, showToast } = useBuyer();
   const { data: batches = [], isLoading } = useBuyerBatchesQuery();
   const createOrderMutation = useCreateBuyerOrderMutation();
 
@@ -27,6 +27,7 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
   const [itemQty, setItemQty] = useState<number>(1);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const isApproved = !profile.approvalStatus || profile.approvalStatus === "APPROVED";
   const openBatches = batches.filter(
     (b) => !b.status || b.status === "OPEN" || b.status === "ACTIVE"
   );
@@ -118,18 +119,29 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
                     </p>
                   </div>
                   <div>
-                    <p className="text-[#5B6B85]">Fee GO / Jasa</p>
-                    <p className="mt-0.5 font-bold text-[#1E3A66]">{batch.feeGo}</p>
+                    <p className="text-[#5B6B85]">Status Harga</p>
+                    <p className="mt-0.5 font-bold text-[#1E3A66]">
+                      {batch.priceStatus === "PENDING"
+                        ? batch.priceLabel || "Harga belum tersedia"
+                        : "Tersedia"}
+                    </p>
                   </div>
                 </div>
 
                 <Button
                   size="sm"
+                  disabled={!batch.canOrder || !isApproved}
                   onClick={() => handleOpenDialog(batch)}
-                  className="w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
+                  className="w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer disabled:opacity-50"
                 >
                   <PlusCircle className="size-4" />
-                  <span>Ikut PO Batch Ini</span>
+                  <span>
+                    {!isApproved
+                      ? profile.approvalStatus === "REJECTED"
+                        ? "Akun Ditolak (Cek Profil)"
+                        : "Menunggu Persetujuan Admin"
+                      : "Ikut PO Batch Ini"}
+                  </span>
                 </Button>
               </div>
             </article>
@@ -181,19 +193,17 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
                   <strong className="text-[#1E3A66]">{selectedBatch.code}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#5B6B85]">Fee GO</span>
-                  <strong className="text-[#1E3A66]">{selectedBatch.feeGo}</strong>
+                  <span className="text-[#5B6B85]">Jadwal Batch</span>
+                  <strong className="text-[#1E3A66]">{selectedBatch.batchDate}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#5B6B85]">Estimasi Shipping</span>
-                  <strong className="text-[#1E3A66]">{selectedBatch.shippingFee}</strong>
+                  <span className="text-[#5B6B85]">Status Harga</span>
+                  <strong className="text-[#1E3A66]">
+                    {selectedBatch.priceStatus === "PENDING"
+                      ? selectedBatch.priceLabel || "Harga belum tersedia"
+                      : "Tersedia"}
+                  </strong>
                 </div>
-                {selectedBatch.rateHarian !== null && selectedBatch.rateHarian > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-[#5B6B85]">Rate Harian</span>
-                    <strong className="text-[#1E3A66]">Rp {selectedBatch.rateHarian.toLocaleString("id-ID")}</strong>
-                  </div>
-                )}
               </div>
 
               <div>

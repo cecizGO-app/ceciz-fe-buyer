@@ -211,11 +211,13 @@ const statusStyles: Record<string, string> = {
   // Pending / Arrived (#FFF2D6, teks #7A4F00, border #F6D28A)
   Pending: "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
   "Pending Verification": "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
+  "Menunggu Harga": "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
   "Arrived Warehouse": "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
   "Arrived Indonesia": "bg-[#FFF2D6] text-[#7A4F00] border border-[#F6D28A]",
 
   // OTW / Ordered (#E2ECF9, teks #29456A, border #ADC9EE)
   Ordered: "bg-[#E2ECF9] text-[#29456A] border border-[#ADC9EE]",
+  "On Seller Hand": "bg-[#E2ECF9] text-[#29456A] border border-[#ADC9EE]",
   "OTW Indonesia": "bg-[#E2ECF9] text-[#29456A] border border-[#ADC9EE]",
   Open: "bg-[#E2ECF9] text-[#29456A] border border-[#ADC9EE]",
 
@@ -223,6 +225,7 @@ const statusStyles: Record<string, string> = {
   Unpaid: "bg-[#FDE3E3] text-[#9B2C2C] border border-[#F6B8B8]",
   Overdue: "bg-[#FDE3E3] text-[#9B2C2C] border border-[#F6B8B8]",
   Rejected: "bg-[#FDE3E3] text-[#9B2C2C] border border-[#F6B8B8]",
+  Cancelled: "bg-[#FDE3E3] text-[#9B2C2C] border border-[#F6B8B8]",
 
   // Neutral (#EEF1F6, teks #4A5A74, border #D5DCE8)
   Neutral: "bg-[#EEF1F6] text-[#4A5A74] border border-[#D5DCE8]",

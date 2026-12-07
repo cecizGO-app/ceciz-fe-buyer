@@ -4,13 +4,28 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { StoryCarousel } from "@/components/story-carousel";
-import { useBuyerBatchesQuery, useCsContactQuery } from "@/hooks/use-buyer-queries";
-import { canCheckout, initialCheckout, periodOpen, validLink } from "@/lib/checkout";
+import {
+  useBuyerBatchesQuery,
+  useBuyerTrackingQuery,
+  useCsContactQuery,
+} from "@/hooks/use-buyer-queries";
+import { canCheckout, periodOpen, validLink, type CheckoutConfig } from "@/lib/checkout";
 
 export function Announcements() {
-  const config = initialCheckout;
   const { data: openBatches = [] } = useBuyerBatchesQuery();
+  const { data: trackings = [] } = useBuyerTrackingQuery();
   const { data: csContact } = useCsContactQuery();
+
+  const liveLinks = trackings.find((t) => t.checkoutLinks)?.checkoutLinks ?? null;
+
+  const config: CheckoutConfig = {
+    formUrl: liveLinks?.googleFormUrl || "",
+    shopeeUrl: liveLinks?.shopeeCheckoutUrl || "",
+    formOpen: liveLinks ? liveLinks.googleFormOpen : false,
+    shopeeOpen: liveLinks ? liveLinks.shopeeOpen : false,
+    starts: liveLinks?.checkoutStartDate ? liveLinks.checkoutStartDate.slice(0, 10) : "2020-01-01",
+    ends: liveLinks?.checkoutEndDate ? liveLinks.checkoutEndDate.slice(0, 10) : "2099-12-31",
+  };
 
   const [openedForm, setOpenedForm] = useState(false);
   const [confirmed, setConfirmed] = useState(false);

@@ -156,9 +156,9 @@ export function OnboardingPage() {
                 Selamat datang, {form.dn}! 🎉
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                Profil buyer kamu sudah tersimpan dan terhubung ke{" "}
-                <span className="font-semibold text-foreground">{form.group}</span>. Selanjutnya
-                kamu cukup login dengan akun Google tanpa perlu registrasi ulang.
+                Profil buyer kamu sudah tersimpan untuk{" "}
+                <span className="font-semibold text-foreground">{form.group}</span>. Admin akan
+                memverifikasi ID LINE kamu sebelum kamu dapat membuat pesanan baru.
               </p>
               <Button asChild size="lg" className="mt-7 h-12 w-full font-bold">
                 <Link to="/">Masuk ke Dashboard</Link>

@@ -1,13 +1,20 @@
 export type OrderStatus =
   | "Open"
   | "Ordered"
+  | "On Seller Hand"
   | "Arrived Warehouse"
   | "OTW Indonesia"
   | "Arrived Indonesia"
   | "Ready"
-  | "Completed";
+  | "Completed"
+  | "Cancelled";
 
-export type PaymentStatus = "Unpaid" | "Pending Verification" | "Paid" | "Overdue";
+export type PaymentStatus =
+  | "Unpaid"
+  | "Pending Verification"
+  | "Paid"
+  | "Overdue"
+  | "Menunggu Harga";
 
 export const orders = [
   {
@@ -258,6 +265,14 @@ export type Bill = {
   flag: string;
   summary: string;
   total: string;
+  amountDueNumber?: number;
+  remainingAmount?: string;
+  remainingAmountNumber?: number;
+  penaltyAmount?: string;
+  penaltyAmountNumber?: number;
+  penaltyWaived?: boolean;
+  available?: boolean;
+  priceStatus?: "PENDING" | "AVAILABLE";
   due: string;
   status: PaymentStatus;
   breakdown: { label: string; value: string }[];
@@ -528,13 +543,15 @@ export const notifications = [
   },
 ];
 
-// 6 Tahap Tracking sesuai enum TrackingStatus pada ceciz-backend
+// 7 Tahap Tracking sesuai enum TrackingStatus pada ceciz-backend:
+// PO -> ON_SELLER_HAND -> ARRIVED_WH_LUAR -> OTW_INA -> ARRIVED_WH_INA -> BISA_DI_CO -> DONE
 export const trackingStages = [
-  "PO / Seller",
-  "OTW Warehouse",
-  "At Warehouse",
-  "OTW Indonesia",
-  "Arrived Indonesia",
-  "Completed",
+  "PO",
+  "On Seller Hand",
+  "WH Luar",
+  "OTW INA",
+  "WH INA",
+  "Bisa di-CO",
+  "Done",
 ];
 

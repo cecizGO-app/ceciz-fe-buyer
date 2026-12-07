@@ -7,18 +7,9 @@ import { Button } from "@/components/ui/button";
 import {
   useBuyerOrderDetailQuery,
   useBuyerOrdersQuery,
+  useBuyerTrackingDetailQuery,
 } from "@/hooks/use-buyer-queries";
-import type { PaymentStatus } from "@/lib/mock-data";
-
-const stages = [
-  "Order submitted",
-  "Payment confirmed",
-  "Seller process",
-  "Arrived warehouse",
-  "Shipping to Indonesia",
-  "Arrived Indonesia",
-  "Completed",
-];
+import { trackingStages, type PaymentStatus } from "@/lib/mock-data";
 
 export function OrderDetailPage() {
   const { orderId } = useParams();
@@ -26,6 +17,7 @@ export function OrderDetailPage() {
   const { data: ordersList = [], isLoading: isListLoading } = useBuyerOrdersQuery();
 
   const o = detailOrder ?? ordersList.find((x) => x.id === orderId) ?? null;
+  const { data: liveTracking } = useBuyerTrackingDetailQuery(o?.batchId, Boolean(o?.batchId));
   const [submittedPay, setSubmittedPay] = useState<PaymentStatus | null>(null);
 
   if (isDetailLoading && isListLoading) {
@@ -54,19 +46,8 @@ export function OrderDetailPage() {
   }
 
   const pay = submittedPay ?? o.payment;
-
-  const current =
-    o.status === "Completed"
-      ? 6
-      : o.status === "Arrived Indonesia"
-        ? 5
-        : o.status === "OTW Indonesia"
-          ? 4
-          : o.status === "Arrived Warehouse"
-            ? 3
-            : pay === "Paid"
-              ? 2
-              : 0;
+  const displayStatus = liveTracking?.status ?? o.status;
+  const current = liveTracking ? liveTracking.stageIndex : o.stageIndex;
 
   return (
     <AppShell>
@@ -80,7 +61,7 @@ export function OrderDetailPage() {
       <PageHeader
         title={o.batch}
         description={`${o.flag} ${o.country} group order`}
-        action={<StatusBadge status={o.status} />}
+        action={<StatusBadge status={displayStatus} />}
       />
 
       <div className="grid gap-5 lg:grid-cols-[1.3fr_.7fr]">
@@ -88,7 +69,7 @@ export function OrderDetailPage() {
         <section className="rounded-xl border border-border bg-card p-5 shadow-card sm:p-6">
           <h2 className="font-display text-lg font-bold text-foreground">Order progress</h2>
           <div className="mt-6">
-            {stages.map((s, i) => (
+            {trackingStages.map((s, i) => (
               <div key={s} className="grid grid-cols-[32px_1fr] gap-3">
                 <div className="flex flex-col items-center">
                   <span
@@ -104,7 +85,7 @@ export function OrderDetailPage() {
                       <Circle className="size-2.5 fill-current" />
                     )}
                   </span>
-                  {i < stages.length - 1 && (
+                  {i < trackingStages.length - 1 && (
                     <span
                       className={`h-9 w-0.5 ${i < current ? "bg-primary" : "bg-border"}`}
                     />

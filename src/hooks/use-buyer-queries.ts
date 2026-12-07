@@ -222,13 +222,15 @@ export interface BackendBuyerProfile {
   id?: string;
   name?: string;
   email?: string;
-  contact?: string;
+  contact?: string | null;
   phone?: string;
-  idLine?: string;
-  id_line?: string;
+  idLine?: string | null;
+  id_line?: string | null;
   lineId?: string;
   lineDn?: string;
-  address?: string;
+  lineGroup?: "GO_1" | "GO_2" | null;
+  line_group?: "GO_1" | "GO_2" | null;
+  address?: string | null;
   selectedGo?: "GO 1" | "GO 2";
   isOnboarded?: boolean;
   is_onboarded?: boolean;
@@ -245,7 +247,13 @@ export interface BackendBuyerProfile {
   onboarding_completed_at?: string | null;
   onboardingStatus?: string;
   onboarding_status?: string;
-  image?: string;
+  approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
+  approval_status?: "PENDING" | "APPROVED" | "REJECTED";
+  approvalRejectReason?: string | null;
+  approval_reject_reason?: string | null;
+  approvalSubmittedAt?: string | null;
+  approvedAt?: string | null;
+  image?: string | null;
 }
 
 export function useBuyerProfileQuery(enabled = true) {
@@ -279,12 +287,13 @@ export function useUpdateBuyerProfileMutation() {
   return useMutation({
     mutationFn: async (payload: {
       name?: string;
-      contact?: string;
-      idLine?: string;
-      address?: string;
+      contact?: string | null;
+      idLine?: string | null;
+      lineGroup?: "GO_1" | "GO_2" | null;
+      address?: string | null;
     }) => {
       const cleanPayload = Object.fromEntries(
-        Object.entries(payload).filter(([, v]) => v !== undefined && v !== "")
+        Object.entries(payload).filter(([, v]) => v !== undefined)
       );
       return apiFetch<StandardApiResponse<BackendBuyerProfile>>("/api/v1/buyer/me", {
         method: "PATCH",
@@ -336,6 +345,7 @@ export function useUploadImageMutation() {
 export interface NormalizedBatch {
   id: string;
   code: string;
+  batchNumber: number | null;
   countryCode: string;
   country: string;
   flag: string;
@@ -343,26 +353,32 @@ export interface NormalizedBatch {
   description: string;
   batchDate: string;
   status: string;
-  shippingFee: string;
-  feeGo: string;
-  feeRekap: string;
-  rateHarian: number | null;
+  priceStatus: "PENDING" | "AVAILABLE";
+  priceLabel: string;
+  canOrder: boolean;
 }
 
 export function normalizeBackendBatch(raw: Record<string, unknown>): NormalizedBatch {
   const countryCode = String(raw.countryCode || raw.country_code || "KR");
   const meta = getCountryMeta(countryCode);
-  const batchNumber = raw.batchNumber ?? raw.batch_number;
+  const rawBatchNum = raw.batchNumber ?? raw.batch_number;
+  const batchNumber =
+    rawBatchNum !== undefined && rawBatchNum !== null && !Number.isNaN(Number(rawBatchNum))
+      ? Number(rawBatchNum)
+      : null;
   const code = String(
     raw.batchCode ||
-    raw.batch_code ||
-    raw.code ||
-    (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.id || "BATCH")
+      raw.batch_code ||
+      raw.code ||
+      (batchNumber !== null ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.id || "BATCH")
   );
+  const priceStatusRaw = String(raw.price_status || raw.priceStatus || "AVAILABLE").toUpperCase();
+  const priceStatus: "PENDING" | "AVAILABLE" = priceStatusRaw === "PENDING" ? "PENDING" : "AVAILABLE";
 
   return {
     id: String(raw.id || code),
     code,
+    batchNumber,
     countryCode: meta.code,
     country: meta.country,
     flag: meta.flag,
@@ -372,28 +388,31 @@ export function normalizeBackendBatch(raw: Record<string, unknown>): NormalizedB
       String(raw.batchDate || raw.batch_date || raw.createdAt || raw.created_at || "")
     ),
     status: String(raw.status || "OPEN").toUpperCase(),
-    shippingFee: formatRupiah(Number(raw.shippingFee ?? raw.shipping_fee ?? 0)),
-    feeGo: formatRupiah(Number(raw.feeGo ?? raw.fee_go ?? 0)),
-    feeRekap: formatRupiah(Number(raw.feeRekap ?? raw.fee_rekap ?? 0)),
-    rateHarian:
-      raw.rateHarian !== undefined || raw.rate_harian !== undefined
-        ? Number(raw.rateHarian ?? raw.rate_harian)
-        : null,
+    priceStatus,
+    priceLabel: String(
+      raw.price_label || raw.priceLabel || (priceStatus === "PENDING" ? "Harga belum tersedia" : "")
+    ),
+    canOrder: raw.can_order !== undefined ? Boolean(raw.can_order) : String(raw.status || "OPEN").toUpperCase() === "OPEN",
   };
 }
 
 export function mapTrackingOrOrderStatus(rawStatus?: string): OrderStatus {
   const s = (rawStatus || "").toUpperCase();
-  if (s === "COMPLETED" || s === "DISTRIBUTED" || s === "DONE" || s === "DELIVERED") {
+  if (s === "CANCELLED") return "Cancelled";
+  if (s === "DONE" || s === "COMPLETED" || s === "DISTRIBUTED" || s === "DELIVERED") {
     return "Completed";
   }
-  if (s === "ARRIVED" || s === "ARRIVED_INA" || s === "ARRIVED_INDONESIA" || s === "INA_WAREHOUSE") {
+  if (s === "BISA_DI_CO" || s === "READY") {
+    return "Ready";
+  }
+  if (s === "ARRIVED_WH_INA" || s === "ARRIVED" || s === "ARRIVED_INA" || s === "ARRIVED_INDONESIA" || s === "INA_WAREHOUSE") {
     return "Arrived Indonesia";
   }
   if (s === "OTW_INA" || s === "OTW_INDONESIA" || s === "SHIPPING" || s === "IN_TRANSIT") {
     return "OTW Indonesia";
   }
   if (
+    s === "ARRIVED_WH_LUAR" ||
     s === "AT_WH" ||
     s === "ARRIVED_WH" ||
     s === "ARRIVED_WAREHOUSE" ||
@@ -402,18 +421,22 @@ export function mapTrackingOrOrderStatus(rawStatus?: string): OrderStatus {
   ) {
     return "Arrived Warehouse";
   }
+  if (s === "ON_SELLER_HAND") {
+    return "On Seller Hand";
+  }
   if (s === "OPEN") return "Open";
   return "Ordered";
 }
 
 export function mapTrackingStageIndex(rawStatus?: string): number {
   const s = (rawStatus || "").toUpperCase();
-  if (s === "DISTRIBUTED" || s === "COMPLETED") return 5;
-  if (s === "ARRIVED" || s === "ARRIVED_INA" || s === "ARRIVED_INDONESIA") return 4;
+  if (s === "DONE" || s === "COMPLETED" || s === "DISTRIBUTED") return 6;
+  if (s === "BISA_DI_CO" || s === "READY") return 5;
+  if (s === "ARRIVED_WH_INA" || s === "ARRIVED" || s === "ARRIVED_INA" || s === "ARRIVED_INDONESIA") return 4;
   if (s === "OTW_INA" || s === "OTW_INDONESIA") return 3;
-  if (s === "AT_WH" || s === "ARRIVED_WH" || s === "ARRIVED_WAREHOUSE") return 2;
-  if (s === "OTW_WH" || s === "PROCESSING" || s === "CONFIRMED") return 1;
-  return 0; // PO / PENDING / ORDERED
+  if (s === "ARRIVED_WH_LUAR" || s === "AT_WH" || s === "ARRIVED_WH" || s === "ARRIVED_WAREHOUSE") return 2;
+  if (s === "ON_SELLER_HAND" || s === "OTW_WH") return 1;
+  return 0; // PO / PENDING / CONFIRMED / ORDERED
 }
 
 export function mapInvoicePaymentStatus(rawStatus?: string): PaymentStatus {
@@ -424,6 +447,21 @@ export function mapInvoicePaymentStatus(rawStatus?: string): PaymentStatus {
   }
   if (s === "OVERDUE") return "Overdue";
   return "Unpaid";
+}
+
+export interface CheckoutLinksData {
+  googleFormUrl: string | null;
+  shopeeCheckoutUrl: string | null;
+  checkoutStartDate: string | null;
+  checkoutEndDate: string | null;
+  googleFormOpen: boolean;
+  shopeeOpen: boolean;
+}
+
+export interface NormalizedOrderItemDetail {
+  itemName: string;
+  qty: number;
+  hargaPerBuyer: number | null;
 }
 
 export interface NormalizedOrder {
@@ -437,14 +475,21 @@ export interface NormalizedOrder {
   updatedAt: string;
   quantity: number;
   status: OrderStatus;
+  orderStatus: string;
   rawTrackingStatus: string;
   stageIndex: number;
   payment: PaymentStatus;
   total: string;
+  totalNumber: number;
+  deadlinePayment: string;
   invoice: string;
   invoiceId: string;
   whName: string;
+  boxNo: string;
+  notes: string;
   resi: string[];
+  itemDetails: NormalizedOrderItemDetail[];
+  checkoutLinks: CheckoutLinksData | null;
 }
 
 export function normalizeBackendOrder(raw: Record<string, unknown>): NormalizedOrder {
@@ -453,12 +498,27 @@ export function normalizeBackendOrder(raw: Record<string, unknown>): NormalizedO
     (raw.tracking as Record<string, unknown>) ||
     (batchObj.tracking as Record<string, unknown>) ||
     {};
-  const invoiceObj = (raw.invoice as Record<string, unknown>) || {};
-  const itemsArr = Array.isArray(raw.items)
-    ? (raw.items as Record<string, unknown>[])
-    : Array.isArray(batchObj.items)
-      ? (batchObj.items as Record<string, unknown>[])
-      : [];
+  const invoiceObj =
+    (raw.invoice_summary as Record<string, unknown>) ||
+    (raw.invoice as Record<string, unknown>) ||
+    {};
+
+  const rawItemDetails = Array.isArray(invoiceObj.itemDetail)
+    ? (invoiceObj.itemDetail as Record<string, unknown>[])
+    : Array.isArray(raw.items)
+      ? (raw.items as Record<string, unknown>[])
+      : Array.isArray(batchObj.items)
+        ? (batchObj.items as Record<string, unknown>[])
+        : [];
+
+  const itemDetails: NormalizedOrderItemDetail[] = rawItemDetails.map((it) => ({
+    itemName: String(it.item_name || it.description || it.title || it.name || "Item"),
+    qty: Number(it.qty ?? it.pcs ?? 1),
+    hargaPerBuyer:
+      it.harga_per_buyer !== undefined && it.harga_per_buyer !== null
+        ? Number(it.harga_per_buyer)
+        : null,
+  }));
 
   const countryCode = String(
     raw.countryCode || raw.country_code || batchObj.countryCode || batchObj.country_code || "KR"
@@ -467,119 +527,170 @@ export function normalizeBackendOrder(raw: Record<string, unknown>): NormalizedO
   const batchNumber = batchObj.batchNumber ?? batchObj.batch_number ?? raw.batchNumber ?? raw.batch_number;
   const batchCode = String(
     raw.batchCode ||
-    raw.batch_code ||
-    batchObj.batchCode ||
-    batchObj.batch_code ||
-    batchObj.code ||
-    (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.id || "BATCH")
+      raw.batch_code ||
+      batchObj.batchCode ||
+      batchObj.batch_code ||
+      batchObj.code ||
+      (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.id || "BATCH")
   );
 
+  const rawOrderStatus = String(raw.order_status || raw.orderStatus || "").toUpperCase();
   const rawTrackingStatus = String(
     trackingObj.trackingStatus ||
-    trackingObj.tracking_status ||
-    trackingObj.status ||
-    batchObj.trackingStatus ||
-    batchObj.tracking_status ||
-    raw.trackingStatus ||
-    raw.tracking_status ||
-    raw.status ||
-    "PO"
+      trackingObj.tracking_status ||
+      trackingObj.status ||
+      raw.tracking_status ||
+      raw.trackingStatus ||
+      batchObj.trackingStatus ||
+      batchObj.tracking_status ||
+      rawOrderStatus ||
+      (raw.invoice_status === "PAID" ? "DONE" : "") ||
+      raw.status ||
+      "PO"
   );
 
   const rawPaymentStatus = String(
-    invoiceObj.status || raw.paymentStatus || raw.payment_status || raw.invoiceStatus || raw.invoice_status || "UNPAID"
+    invoiceObj.invoiceStatus ||
+      invoiceObj.invoice_status ||
+      invoiceObj.status ||
+      raw.invoice_status ||
+      raw.invoiceStatus ||
+      raw.paymentStatus ||
+      raw.payment_status ||
+      "UNPAID"
   );
 
   const totalAmount =
     Number(
-      invoiceObj.totalAmount ??
       invoiceObj.total_amount ??
-      invoiceObj.amount ??
-      raw.totalPrice ??
-      raw.total_price ??
-      raw.totalAmount ??
-      raw.total_amount ??
-      raw.hargaJualPerBuyer ??
-      raw.amount ??
-      0
+        invoiceObj.totalAmount ??
+        invoiceObj.amount ??
+        raw.total_amount ??
+        raw.totalAmount ??
+        raw.totalPrice ??
+        raw.total_price ??
+        raw.hargaJualPerBuyer ??
+        raw.amount ??
+        0
     ) || 0;
 
-  const itemDescriptions = itemsArr
-    .map((it) => String(it.description || it.title || it.name || ""))
+  const itemDescriptions = itemDetails
+    .map((it) => it.itemName)
     .filter(Boolean)
     .join(", ");
 
   const rawResi =
-    trackingObj.resiNumber ??
     trackingObj.resi_number ??
+    trackingObj.resiNumber ??
     trackingObj.trackingNumber ??
     trackingObj.tracking_number ??
-    raw.resiNumber ??
     raw.resi_number ??
+    raw.resiNumber ??
     raw.resi;
 
   const resiList = Array.isArray(rawResi)
-    ? rawResi.map(String)
+    ? rawResi.map(String).filter(Boolean)
     : rawResi
       ? [String(rawResi)]
       : [];
 
   const updatedRaw = String(
-    trackingObj.updatedAt ||
     trackingObj.updated_at ||
-    raw.updatedAt ||
-    raw.updated_at ||
-    raw.createdAt ||
-    raw.created_at ||
-    ""
+      trackingObj.updatedAt ||
+      raw.updated_at ||
+      raw.updatedAt ||
+      raw.created_at ||
+      raw.createdAt ||
+      ""
   );
+
+  const rawCheckoutLinks = (raw.checkout_links || trackingObj.checkout_links) as
+    | Record<string, unknown>
+    | null
+    | undefined;
+
+  const checkoutLinks: CheckoutLinksData | null =
+    rawCheckoutLinks && typeof rawCheckoutLinks === "object"
+      ? {
+          googleFormUrl: rawCheckoutLinks.google_form_url
+            ? String(rawCheckoutLinks.google_form_url)
+            : null,
+          shopeeCheckoutUrl: rawCheckoutLinks.shopee_checkout_url
+            ? String(rawCheckoutLinks.shopee_checkout_url)
+            : null,
+          checkoutStartDate: rawCheckoutLinks.checkout_start_date
+            ? String(rawCheckoutLinks.checkout_start_date)
+            : null,
+          checkoutEndDate: rawCheckoutLinks.checkout_end_date
+            ? String(rawCheckoutLinks.checkout_end_date)
+            : null,
+          googleFormOpen: Boolean(rawCheckoutLinks.google_form_open),
+          shopeeOpen: Boolean(rawCheckoutLinks.shopee_open),
+        }
+      : null;
+
+  const isJpPendingPrice =
+    meta.code === "JP" && totalAmount <= 0 && Boolean(invoiceObj.id || raw.invoice_summary);
 
   return {
     id: String(raw.id || batchCode),
-    batchId: String(raw.batchId || raw.batch_id || batchObj.id || ""),
+    batchId: String(raw.batch_id || raw.batchId || batchObj.id || ""),
     batch: batchCode,
     country: meta.country,
     flag: meta.flag,
     item: String(
       itemDescriptions ||
-      raw.title ||
-      raw.description ||
-      batchObj.title ||
-      batchObj.description ||
-      `Pesanan Batch ${batchCode}`
+        raw.title ||
+        raw.description ||
+        batchObj.title ||
+        batchObj.description ||
+        `Pesanan Batch ${batchCode}`
     ),
     date: formatDateShort(
       String(
-        raw.createdAt ||
         raw.created_at ||
-        batchObj.batchDate ||
-        batchObj.batch_date ||
-        ""
+          raw.createdAt ||
+          batchObj.batchDate ||
+          batchObj.batch_date ||
+          ""
       )
     ),
     updatedAt: formatDateTimeWib(updatedRaw),
-    quantity: Number(raw.item_qty ?? raw.itemQty ?? raw.pcs ?? raw.quantity ?? (itemsArr.length || 1)),
+    quantity: Number(
+      raw.item_qty ?? raw.itemQty ?? raw.pcs ?? raw.quantity ?? (itemDetails.reduce((acc, it) => acc + it.qty, 0) || 1)
+    ),
     status: mapTrackingOrOrderStatus(rawTrackingStatus),
+    orderStatus: rawOrderStatus || "PENDING",
     rawTrackingStatus: rawTrackingStatus.toUpperCase(),
     stageIndex: mapTrackingStageIndex(rawTrackingStatus),
-    payment: mapInvoicePaymentStatus(rawPaymentStatus),
-    total: formatRupiah(totalAmount),
+    payment: isJpPendingPrice ? "Menunggu Harga" : mapInvoicePaymentStatus(rawPaymentStatus),
+    total: isJpPendingPrice ? "Menunggu Harga" : formatRupiah(totalAmount),
+    totalNumber: totalAmount,
+    deadlinePayment: formatDateShort(
+      String(invoiceObj.deadlinePayment || invoiceObj.deadline_payment || raw.deadline_payment || "")
+    ),
     invoice: String(
       invoiceObj.invoiceNumber ||
-      invoiceObj.invoice_number ||
-      invoiceObj.id ||
-      raw.invoiceId ||
-      raw.invoice_id ||
-      "-"
+        invoiceObj.invoice_number ||
+        invoiceObj.id ||
+        raw.invoiceId ||
+        raw.invoice_id ||
+        "-"
     ),
     invoiceId: String(invoiceObj.id || raw.invoiceId || raw.invoice_id || ""),
     whName: String(
-      trackingObj.warehouseName ||
-      trackingObj.whName ||
-      batchObj.proxyCoName ||
-      `${meta.country} Warehouse`
+      raw.wh_name ||
+        trackingObj.wh_name ||
+        trackingObj.warehouseName ||
+        trackingObj.whName ||
+        batchObj.proxyCoName ||
+        `${meta.country} Warehouse`
     ),
+    boxNo: String(raw.box_no || trackingObj.box_no || ""),
+    notes: String(raw.notes || trackingObj.notes || ""),
     resi: resiList,
+    itemDetails,
+    checkoutLinks,
   };
 }
 
@@ -680,28 +791,66 @@ export function normalizeBackendInvoiceToBill(raw: Record<string, unknown>): Bil
   const batchNumber = batchObj.batchNumber ?? batchObj.batch_number ?? raw.batchNumber ?? raw.batch_number;
   const batchCode = String(
     raw.batchCode ||
-    raw.batch_code ||
-    batchObj.code ||
-    (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : "BATCH")
+      raw.batch_code ||
+      batchObj.code ||
+      (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : "BATCH")
   );
-  const baseAmount = Number(raw.baseAmount ?? raw.base_amount ?? raw.subtotal ?? raw.amount ?? raw.totalAmount ?? raw.total_amount ?? 0);
-  const lateFee = Number(raw.lateFee ?? raw.late_fee ?? raw.penalty ?? raw.penaltyAmount ?? 0);
-  const totalAmount = Number(
-    raw.totalAmount ?? raw.total_amount ?? raw.total ?? baseAmount + lateFee
+
+  const available = raw.available !== undefined ? Boolean(raw.available) : true;
+  const priceStatusRaw = String(raw.price_status || raw.priceStatus || (available ? "AVAILABLE" : "PENDING")).toUpperCase();
+  const priceStatus: "PENDING" | "AVAILABLE" =
+    !available || priceStatusRaw === "PENDING" ? "PENDING" : "AVAILABLE";
+
+  const baseAmount = Number(
+    raw.total_amount ?? raw.totalAmount ?? raw.baseAmount ?? raw.base_amount ?? raw.subtotal ?? raw.amount ?? 0
   );
+  const penaltyAmount = Number(
+    raw.penalty_amount ?? raw.lateFee ?? raw.late_fee ?? raw.penalty ?? raw.penaltyAmount ?? 0
+  );
+  const penaltyWaived = Boolean(raw.penalty_waived ?? raw.penaltyWaived ?? false);
+  const amountDue = Number(raw.amount_due ?? raw.amountDue ?? baseAmount + (penaltyWaived ? 0 : penaltyAmount));
+  const totalPaid = Number(raw.total_paid ?? raw.totalPaid ?? 0);
+  const remainingAmount = Number(
+    raw.remaining_amount ?? raw.remainingAmount ?? Math.max(amountDue - totalPaid, 0)
+  );
+
   const summary = String(
     raw.title || batchObj.title || raw.description || `Tagihan Batch ${batchCode}`
   );
-  const qty = Number(raw.itemQty ?? raw.item_qty ?? raw.quantity ?? 1);
 
-  const breakdown = [
-    { label: "Item / Batch", value: summary },
-    { label: "Jumlah item", value: `${qty} item` },
+  const rawItemDetails = Array.isArray(raw.item_detail)
+    ? (raw.item_detail as Record<string, unknown>[])
+    : [];
+
+  const breakdown: { label: string; value: string }[] = [
+    { label: "Batch", value: summary },
   ];
-  if (lateFee > 0) {
-    breakdown.push({ label: "Denda keterlambatan", value: formatRupiah(lateFee) });
+
+  if (rawItemDetails.length > 0) {
+    for (const item of rawItemDetails) {
+      const name = String(item.item_name || "Item");
+      const qty = Number(item.qty ?? 1);
+      const price = item.harga_per_buyer !== undefined && item.harga_per_buyer !== null
+        ? formatRupiah(Number(item.harga_per_buyer))
+        : "Menunggu harga";
+      breakdown.push({ label: `${name} (×${qty})`, value: price });
+    }
+  } else {
+    breakdown.push({ label: "Subtotal Tagihan", value: priceStatus === "PENDING" ? "Menunggu harga" : formatRupiah(baseAmount) });
   }
-  breakdown.push({ label: "Total Tagihan", value: formatRupiah(totalAmount) });
+
+  if (penaltyAmount > 0 && !penaltyWaived) {
+    breakdown.push({ label: "Denda keterlambatan", value: formatRupiah(penaltyAmount) });
+  } else if (penaltyWaived) {
+    breakdown.push({ label: "Denda keterlambatan", value: "Dibebaskan (Waived)" });
+  }
+
+  if (totalPaid > 0) {
+    breakdown.push({ label: "Sudah dibayar", value: formatRupiah(totalPaid) });
+    breakdown.push({ label: "Sisa tagihan", value: formatRupiah(remainingAmount) });
+  }
+
+  const rawStatus = String(raw.invoice_status || raw.invoiceStatus || raw.status || "UNPAID");
 
   return {
     id: String(raw.id || raw.invoiceNumber || raw.invoice_number || `INV-${batchCode}`),
@@ -710,11 +859,19 @@ export function normalizeBackendInvoiceToBill(raw: Record<string, unknown>): Bil
     country: meta.country,
     flag: meta.flag,
     summary,
-    total: formatRupiah(totalAmount),
+    total: priceStatus === "PENDING" ? "Menunggu Harga" : formatRupiah(amountDue),
+    amountDueNumber: amountDue,
+    remainingAmount: priceStatus === "PENDING" ? "Menunggu Harga" : formatRupiah(remainingAmount),
+    remainingAmountNumber: remainingAmount,
+    penaltyAmount: formatRupiah(penaltyAmount),
+    penaltyAmountNumber: penaltyAmount,
+    penaltyWaived,
+    available,
+    priceStatus,
     due: formatDateShort(
-      String(raw.dueDate || raw.due_date || raw.deadline || raw.createdAt || raw.created_at || "")
+      String(raw.deadline_payment || raw.deadlinePayment || raw.dueDate || raw.due_date || raw.deadline || "")
     ),
-    status: mapInvoicePaymentStatus(String(raw.status || "UNPAID")),
+    status: priceStatus === "PENDING" ? "Menunggu Harga" : mapInvoicePaymentStatus(rawStatus),
     breakdown,
   };
 }
@@ -748,10 +905,18 @@ export interface NormalizedPaymentAttempt {
   date: string;
   status: "Approved" | "Rejected" | "Pending Verification";
   rejectReason: string;
+  proofUrl: string;
 }
 
 function normalizePaymentAttempt(raw: Record<string, unknown>, idx: number): NormalizedPaymentAttempt {
-  const s = String(raw.status || raw.verificationStatus || raw.verification_status || "PENDING").toUpperCase();
+  const s = String(
+    raw.taxVerificationStatus ||
+      raw.tax_verification_status ||
+      raw.verificationStatus ||
+      raw.verification_status ||
+      raw.status ||
+      "PENDING"
+  ).toUpperCase();
   return {
     id: String(raw.id || `attempt-${idx}`),
     amount: formatRupiah(Number(raw.amount || 0)),
@@ -766,6 +931,7 @@ function normalizePaymentAttempt(raw: Record<string, unknown>, idx: number): Nor
           ? "Rejected"
           : "Pending Verification",
     rejectReason: String(raw.rejectReason || raw.reject_reason || ""),
+    proofUrl: String(raw.taxPaymentProofUrl || raw.paymentProofUrl || raw.payment_proof_url || ""),
   };
 }
 
@@ -776,7 +942,16 @@ export function useBuyerInvoiceDetailQuery(id?: string) {
       const res = await apiFetch<StandardApiResponse<Record<string, unknown>>>(
         `/api/v1/buyer/invoices/${encodeURIComponent(id || "")}`
       );
-      return normalizeBackendInvoiceToBill((res?.data || res) as Record<string, unknown>);
+      const raw = (res?.data || res) as Record<string, unknown>;
+      if (raw && raw.available === false) {
+        return normalizeBackendInvoiceToBill({
+          id: id || "INV",
+          available: false,
+          price_status: "PENDING",
+          title: String(raw.message || "Menunggu konfirmasi harga dari admin"),
+        });
+      }
+      return normalizeBackendInvoiceToBill(raw);
     },
     enabled: Boolean(id),
   });
@@ -841,11 +1016,22 @@ export interface NormalizedTax {
   releasePeriod: string;
   totalPc: number;
   tax: string;
+  penalty: string;
+  penaltyNumber: number;
   nonPc: string;
   total: string;
+  amountDueNumber: number;
+  totalPaid: string;
+  totalPaidNumber: number;
+  remaining: string;
+  remainingNumber: number;
   due: string;
   status: PaymentStatus;
+  latestPaymentStatus: "PENDING" | "APPROVED" | "REJECTED" | null;
+  rejectReason: string;
+  showCheckoutReminder: boolean;
   maxCheckoutDate: string;
+  payments: NormalizedPaymentAttempt[];
   breakdownList: Array<{
     item: string;
     country: string;
@@ -857,23 +1043,77 @@ export interface NormalizedTax {
 
 export function normalizeBackendTax(raw: Record<string, unknown>): NormalizedTax {
   const batchObj = (raw.batch as Record<string, unknown>) || {};
+  const rawBreakdown = Array.isArray(raw.breakdown_detail)
+    ? (raw.breakdown_detail as Record<string, unknown>[])
+    : [];
+
+  const firstBreakdown = rawBreakdown[0];
   const countryCode = String(
-    raw.countryCode || raw.country_code || batchObj.countryCode || batchObj.country_code || "KR"
+    firstBreakdown?.country ||
+      raw.countryCode ||
+      raw.country_code ||
+      batchObj.countryCode ||
+      batchObj.country_code ||
+      "KR"
   );
   const meta = getCountryMeta(countryCode);
-  const batchNumber = batchObj.batchNumber ?? batchObj.batch_number ?? raw.batchNumber ?? raw.batch_number;
+  const batchNumber =
+    firstBreakdown?.batch_number ??
+    batchObj.batchNumber ??
+    batchObj.batch_number ??
+    raw.batchNumber ??
+    raw.batch_number;
   const batchCode = String(
     raw.batchCode ||
-    raw.batch_code ||
-    batchObj.code ||
-    (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : "BATCH")
+      raw.batch_code ||
+      batchObj.code ||
+      (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.release_name || "TAX")
   );
-  const taxAmount = Number(raw.taxAmount ?? raw.tax_amount ?? raw.amount ?? raw.total ?? 0);
+
+  const taxInvoiceTotal = Number(
+    raw.tax_invoice_total ?? raw.taxAmount ?? raw.tax_amount ?? raw.amount ?? raw.total ?? 0
+  );
+  const penaltyAmount = Number(raw.penalty_amount ?? raw.penaltyAmount ?? 0);
   const nonPcAmount = Number(raw.nonPcAmount ?? raw.non_pc_amount ?? 0);
-  const totalAmount = Number(
-    raw.totalAmount ?? raw.total_amount ?? taxAmount + nonPcAmount
+  const amountDue = Number(
+    raw.amount_due ?? raw.amountDue ?? raw.totalAmount ?? raw.total_amount ?? taxInvoiceTotal + penaltyAmount + nonPcAmount
   );
-  const totalPc = Number(raw.totalPc ?? raw.total_pc ?? raw.pcCount ?? raw.quantity ?? 1);
+  const totalPaid = Number(raw.total_paid ?? raw.totalPaid ?? 0);
+  const remainingAmount = Number(
+    raw.remaining_amount ?? raw.remainingAmount ?? Math.max(amountDue - totalPaid, 0)
+  );
+
+  const breakdownList =
+    rawBreakdown.length > 0
+      ? rawBreakdown.map((b) => {
+          const bMeta = getCountryMeta(String(b.country || countryCode));
+          const bNum = b.batch_number !== undefined ? `${bMeta.code}-${String(b.batch_number).padStart(3, "0")}` : batchCode;
+          return {
+            item: String(b.item_desc || b.description || `Batch ${bNum}`),
+            country: `${bMeta.country} (${bNum})`,
+            qty: Number(b.qty ?? 1),
+            rate: formatRupiah(Number(b.rate_tax ?? 0)),
+            subtotal: formatRupiah(Number(b.subtotal_tax ?? 0)),
+          };
+        })
+      : [];
+
+  const totalPc =
+    breakdownList.length > 0
+      ? breakdownList.reduce((acc, item) => acc + item.qty, 0)
+      : Number(raw.totalPc ?? raw.total_pc ?? raw.pcCount ?? raw.quantity ?? 0);
+
+  const latestPayRaw = raw.latest_payment_status
+    ? (String(raw.latest_payment_status).toUpperCase() as "PENDING" | "APPROVED" | "REJECTED")
+    : null;
+
+  const baseStatus = mapInvoicePaymentStatus(String(raw.status || "RELEASED"));
+  const effectiveStatus: PaymentStatus =
+    baseStatus !== "Paid" && latestPayRaw === "PENDING" ? "Pending Verification" : baseStatus;
+
+  const payments = Array.isArray(raw.payments)
+    ? (raw.payments as Record<string, unknown>[]).map(normalizePaymentAttempt)
+    : [];
 
   return {
     id: String(raw.id || `TAX-${batchCode}`),
@@ -881,27 +1121,34 @@ export function normalizeBackendTax(raw: Record<string, unknown>): NormalizedTax
     country: meta.country,
     flag: meta.flag,
     releaseName: String(
-      raw.releaseName || raw.release_name || batchObj.title || raw.title || `Tagihan Pajak ${batchCode}`
+      raw.release_name || raw.releaseName || batchObj.title || raw.title || `Tagihan Pajak ${batchCode}`
     ),
-    releasePeriod: formatDateShort(String(raw.createdAt || raw.created_at || "")),
+    releasePeriod: String(
+      raw.release_period || raw.releasePeriod || formatDateShort(String(raw.createdAt || raw.created_at || ""))
+    ),
     totalPc,
-    tax: formatRupiah(taxAmount),
+    tax: formatRupiah(taxInvoiceTotal),
+    penalty: formatRupiah(penaltyAmount),
+    penaltyNumber: penaltyAmount,
     nonPc: formatRupiah(nonPcAmount),
-    total: formatRupiah(totalAmount),
-    due: formatDateShort(String(raw.dueDate || raw.due_date || raw.deadline || "")),
-    status: mapInvoicePaymentStatus(String(raw.status || "UNPAID")),
-    maxCheckoutDate: formatDateShort(
-      String(raw.maxCheckoutDate || raw.max_checkout_date || "")
+    total: formatRupiah(amountDue),
+    amountDueNumber: amountDue,
+    totalPaid: formatRupiah(totalPaid),
+    totalPaidNumber: totalPaid,
+    remaining: formatRupiah(remainingAmount),
+    remainingNumber: remainingAmount,
+    due: formatDateShort(
+      String(raw.deadline_payment || raw.deadlinePayment || raw.dueDate || raw.due_date || raw.deadline || "")
     ),
-    breakdownList: [
-      {
-        item: String(batchObj.title || raw.description || `Batch ${batchCode}`),
-        country: `${meta.country} (${batchCode})`,
-        qty: totalPc,
-        rate: formatRupiah(Math.round(taxAmount / Math.max(1, totalPc))),
-        subtotal: formatRupiah(totalAmount),
-      },
-    ],
+    status: effectiveStatus,
+    latestPaymentStatus: latestPayRaw,
+    rejectReason: String(raw.reject_reason || raw.rejectReason || ""),
+    showCheckoutReminder: Boolean(raw.show_checkout_reminder ?? raw.showCheckoutReminder ?? false),
+    maxCheckoutDate: formatDateShort(
+      String(raw.max_checkout_date || raw.maxCheckoutDate || "")
+    ),
+    payments,
+    breakdownList,
   };
 }
 
@@ -1011,6 +1258,20 @@ export function useBuyerTrackingQuery(
   });
 }
 
+export function useBuyerTrackingDetailQuery(trackingOrBatchId?: string, enabled = true) {
+  return useQuery({
+    queryKey: buyerQueryKeys.trackingDetail(trackingOrBatchId || ""),
+    queryFn: async () => {
+      const res = await apiFetch<StandardApiResponse<Record<string, unknown>>>(
+        `/api/v1/buyer/tracking/${encodeURIComponent(trackingOrBatchId || "")}`
+      );
+      return normalizeBackendOrder((res?.data || res) as Record<string, unknown>);
+    },
+    enabled: Boolean(trackingOrBatchId) && enabled,
+    retry: false,
+  });
+}
+
 export function useBuyerHistoryBatchesQuery(
   params?: { page?: number; limit?: number },
   enabled = true
@@ -1044,7 +1305,11 @@ export function useBuyerHistoryPaymentsQuery(
       const qs = search.toString();
       const res = await apiFetch<unknown>(`/api/v1/buyer/history/payments${qs ? `?${qs}` : ""}`);
       return extractList<Record<string, unknown>>(res, ["payments"]).map((raw, idx) => {
-        const batchObj = (raw.batch as Record<string, unknown>) || {};
+        const invoiceObj = (raw.invoice as Record<string, unknown>) || {};
+        const batchObj =
+          (invoiceObj.batch as Record<string, unknown>) ||
+          (raw.batch as Record<string, unknown>) ||
+          {};
         const countryCode = String(
           raw.countryCode || raw.country_code || batchObj.countryCode || batchObj.country_code || "KR"
         );
@@ -1052,11 +1317,13 @@ export function useBuyerHistoryPaymentsQuery(
         const batchNumber = batchObj.batchNumber ?? batchObj.batch_number;
         const batchCode = String(
           raw.batchCode ||
-          raw.batch_code ||
-          batchObj.code ||
-          (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : `PAY-${idx + 1}`)
+            raw.batch_code ||
+            batchObj.code ||
+            (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : `PAY-${idx + 1}`)
         );
-        const rawStatus = String(raw.status || "APPROVED").toUpperCase();
+        const rawStatus = String(
+          raw.verification_status || raw.verificationStatus || raw.status || "APPROVED"
+        ).toUpperCase();
         return {
           id: String(raw.id || `pay-${idx}`),
           date: formatDateShort(

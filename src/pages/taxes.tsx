@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChevronRight } from "lucide-react";
 import { AppShell, EmptyState, PageHeader, StatusBadge } from "@/components/buyer-ui";
 import { PayDialog } from "@/components/pay-dialog";
 import {
@@ -10,7 +10,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useBuyer } from "@/context/buyer-context";
-import { useBuyerTaxesQuery, type NormalizedTax } from "@/hooks/use-buyer-queries";
+import {
+  useBuyerTaxDetailQuery,
+  useBuyerTaxesQuery,
+  type NormalizedTax,
+} from "@/hooks/use-buyer-queries";
 
 function TaxDetailBody({
   tax,
@@ -23,6 +27,11 @@ function TaxDetailBody({
   status: string;
   onPaySuccess: () => void;
 }) {
+  const { data: detailTax } = useBuyerTaxDetailQuery(tax.id);
+  const resolved = detailTax ?? tax;
+  const effectiveStatus =
+    status === "Pending Verification" ? status : resolved.status;
+
   return (
     <>
       <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
@@ -30,19 +39,39 @@ function TaxDetailBody({
           <p className="text-xs font-bold uppercase text-primary-deep tracking-wide">
             Tax bill details
           </p>
-          <h2 className="mt-1 font-display text-xl font-bold text-foreground">{tax.id}</h2>
+          <h2 className="mt-1 font-display text-xl font-bold text-foreground">
+            {resolved.releaseName}
+          </h2>
+          <p className="text-xs text-muted-foreground mt-0.5">{resolved.releasePeriod}</p>
         </div>
-        <StatusBadge status={status} />
+        <StatusBadge status={effectiveStatus} />
       </div>
+
+      {resolved.showCheckoutReminder && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#F6D28A] bg-[#FFF2D6] p-3 text-xs text-[#7A4F00]">
+          <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+          <span>
+            Pengingat checkout: Segera selesaikan pembayaran tax dan checkout sebelum batas simpan ({resolved.maxCheckoutDate}).
+          </span>
+        </div>
+      )}
+
+      {resolved.rejectReason && (
+        <div className="mt-4 rounded-xl border border-[#F6B8B8] bg-[#FDE3E3] p-3 text-xs text-[#9B2C2C]">
+          <p className="font-bold">Pembayaran sebelumnya ditolak:</p>
+          <p className="mt-0.5">{resolved.rejectReason}</p>
+        </div>
+      )}
 
       <dl className="mt-5 space-y-3.5 text-sm">
         {[
           ["Buyer", buyerName],
-          ["Release", tax.releaseName],
-          ["Batch", tax.batch],
-          ["Photocard quantity", `${tax.totalPc} PC`],
-          ["Tax amount", tax.tax],
-          ["Non-PC amount", tax.nonPc],
+          ["Release", resolved.releaseName],
+          ["Periode", resolved.releasePeriod],
+          ["Tagihan Tax", resolved.tax],
+          ...(resolved.penaltyNumber > 0 ? [["Denda keterlambatan", resolved.penalty]] : []),
+          ...(resolved.totalPaidNumber > 0 ? [["Sudah dibayar", resolved.totalPaid]] : []),
+          ...(resolved.totalPaidNumber > 0 ? [["Sisa tagihan", resolved.remaining]] : []),
         ].map(([k, v]) => (
           <div className="flex justify-between gap-4" key={k}>
             <dt className="text-muted-foreground">{k}</dt>
@@ -51,22 +80,68 @@ function TaxDetailBody({
         ))}
       </dl>
 
+      {resolved.breakdownList.length > 0 && (
+        <div className="mt-5 rounded-xl border border-border bg-muted/40 p-3.5 space-y-2">
+          <p className="text-xs font-bold text-foreground">Rincian Item</p>
+          {resolved.breakdownList.map((row, idx) => (
+            <div key={`${row.item}-${idx}`} className="flex justify-between gap-3 text-xs">
+              <div className="min-w-0">
+                <p className="font-semibold text-foreground truncate">{row.item}</p>
+                <p className="text-muted-foreground">
+                  {row.country} · {row.qty} × {row.rate}
+                </p>
+              </div>
+              <span className="shrink-0 font-bold text-foreground">{row.subtotal}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="mt-5 flex items-center justify-between border-y border-border py-4">
-        <span className="font-display font-bold text-foreground">Total</span>
-        <span className="font-display text-xl font-bold text-foreground">{tax.total}</span>
+        <span className="font-display font-bold text-foreground">Total Tagihan</span>
+        <span className="font-display text-xl font-bold text-foreground">{resolved.total}</span>
       </div>
 
-      <div className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
-        <CalendarDays className="size-4 text-primary-deep" />
-        Deadline: <strong className="text-foreground">{tax.due}</strong>
+      <div className="mt-4 space-y-1.5 text-sm text-muted-foreground">
+        <div className="flex items-center gap-2">
+          <CalendarDays className="size-4 text-primary-deep" />
+          Deadline: <strong className="text-foreground">{resolved.due}</strong>
+        </div>
+        {resolved.maxCheckoutDate && resolved.maxCheckoutDate !== "-" && (
+          <p className="text-xs">
+            Batas maksimal checkout: <strong className="text-foreground">{resolved.maxCheckoutDate}</strong>
+          </p>
+        )}
       </div>
 
-      {status === "Unpaid" || status === "Overdue" ? (
+      {resolved.payments.length > 0 && (
+        <div className="mt-5 space-y-2 border-t border-border pt-4">
+          <p className="text-xs font-bold text-foreground">Riwayat Upload Bukti Tax</p>
+          {resolved.payments.map((att) => (
+            <div key={att.id} className="rounded-lg border border-border bg-muted/30 p-2.5 text-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-foreground">
+                  {att.method} · {att.amount}
+                </span>
+                <StatusBadge status={att.status} />
+              </div>
+              <p className="text-[11px] text-muted-foreground">{att.date}</p>
+              {att.rejectReason && (
+                <p className="text-[11px] font-semibold text-[#9B2C2C]">
+                  Catatan Admin: {att.rejectReason}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {effectiveStatus === "Unpaid" || effectiveStatus === "Overdue" ? (
         <div className="mt-6">
           <PayDialog
-            key={tax.id}
-            total={tax.total}
-            taxId={tax.id}
+            key={resolved.id}
+            total={resolved.remainingNumber > 0 ? resolved.remaining : resolved.total}
+            taxId={resolved.id}
             label="Upload Tax Payment"
             title="Pay tax bill"
             onClosed={onPaySuccess}
@@ -144,9 +219,9 @@ export function TaxesPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate font-display font-bold text-foreground">{t.id}</p>
+                  <p className="truncate font-display font-bold text-foreground">{t.releaseName}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {t.flag} Batch {t.batch}
+                    {t.releasePeriod} · Deadline {t.due}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

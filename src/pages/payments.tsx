@@ -135,10 +135,10 @@ function BillCard({
         </div>
       )}
 
-      {(status === "Unpaid" || status === "Overdue") && (
+      {(status === "Unpaid" || status === "Overdue") && bill.available !== false && (
         <div className="mt-4">
           <PayDialog
-            total={bill.total}
+            total={bill.remainingAmount && bill.remainingAmountNumber ? bill.remainingAmount : bill.total}
             invoiceId={isTax ? undefined : bill.id}
             taxId={isTax ? bill.id : undefined}
             label={isTax ? "Upload Tax Payment" : "Upload Payment Proof"}
@@ -146,6 +146,11 @@ function BillCard({
             onClosed={onSubmitted}
           />
         </div>
+      )}
+      {status === "Menunggu Harga" && (
+        <p className="mt-4 rounded-lg bg-cream p-3 text-xs font-medium text-cream-foreground">
+          Menunggu konfirmasi harga dari Admin sebelum pembayaran dapat dilakukan.
+        </p>
       )}
     </article>
   );
@@ -163,17 +168,25 @@ export function PaymentsPage() {
     ...apiTaxes.map((t) => ({
       id: t.id,
       type: "Tax Payment" as const,
-      batch: t.batch,
+      batch: t.releaseName || t.batch,
       country: t.country,
       flag: t.flag || "📦",
-      summary: `Tax bill for batch ${t.batch}`,
+      summary: `${t.releaseName} (${t.releasePeriod})`,
       total: t.total,
+      amountDueNumber: t.amountDueNumber,
+      remainingAmount: t.remaining,
+      remainingAmountNumber: t.remainingNumber,
+      penaltyAmount: t.penalty,
+      penaltyAmountNumber: t.penaltyNumber,
       due: t.due,
       status: t.status,
       breakdown: [
-        { label: "Photocard quantity", value: `${t.totalPc} PC` },
-        { label: "Tax amount", value: t.tax },
-        { label: "Non-PC amount", value: t.nonPc },
+        { label: "Rilis Tax", value: t.releaseName },
+        { label: "Periode", value: t.releasePeriod },
+        { label: "Tagihan Tax", value: t.tax },
+        ...(t.penaltyNumber > 0 ? [{ label: "Denda keterlambatan", value: t.penalty }] : []),
+        ...(t.totalPaidNumber > 0 ? [{ label: "Sudah dibayar", value: t.totalPaid }] : []),
+        ...(t.totalPaidNumber > 0 ? [{ label: "Sisa tagihan", value: t.remaining }] : []),
       ],
     })),
   ];

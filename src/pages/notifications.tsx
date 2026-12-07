@@ -8,13 +8,15 @@ import {
   useMarkNotificationReadMutation,
 } from "@/hooks/use-buyer-queries";
 
-const icons = {
-  invoice: FileText,
-  tracking: Truck,
-  payment: WalletCards,
-  tax: Receipt,
-  late: AlarmClock,
-};
+function getNotificationIcon(type: string) {
+  const t = type.toLowerCase();
+  if (t.includes("tax")) return Receipt;
+  if (t.includes("tracking") || t.includes("checkout")) return Truck;
+  if (t.includes("payment")) return WalletCards;
+  if (t.includes("invoice")) return FileText;
+  if (t.includes("reminder") || t.includes("late")) return AlarmClock;
+  return Bell;
+}
 
 export function NotificationsPage() {
   const { data: notifs = [], isLoading } = useBuyerNotificationsQuery();
@@ -62,7 +64,7 @@ export function NotificationsPage() {
       ) : notifs.length > 0 ? (
         <div className="space-y-3">
           {notifs.map((n) => {
-            const Icon = icons[n.type as keyof typeof icons] ?? Bell;
+            const Icon = getNotificationIcon(n.type);
             return (
               <article
                 key={n.id}

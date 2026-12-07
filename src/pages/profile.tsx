@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import {
-  Camera,
+  CheckCircle2,
   CircleHelp,
   ExternalLink,
   History,
-  Loader2,
   LogOut,
   Mail,
   Menu,
@@ -14,7 +13,7 @@ import {
   Save,
   WalletCards,
 } from "lucide-react";
-import { AppShell, PageHeader } from "@/components/buyer-ui";
+import { AppShell, PageHeader, StatusBadge } from "@/components/buyer-ui";
 import {
   Accordion,
   AccordionContent,
@@ -28,7 +27,6 @@ import { useBuyer } from "@/context/buyer-context";
 import {
   useCsContactQuery,
   useFaqQuery,
-  useUploadImageMutation,
 } from "@/hooks/use-buyer-queries";
 
 export function ProfilePage() {
@@ -37,7 +35,6 @@ export function ProfilePage() {
 
   const { data: apiFaqs = [], isLoading: isFaqLoading } = useFaqQuery();
   const { data: csContact } = useCsContactQuery();
-  const uploadImageMutation = useUploadImageMutation();
 
   const rawWaDigits = (csContact?.whatsapp || csContact?.phone || "").replace(/[^\d]/g, "");
   const waUrl =
@@ -48,24 +45,14 @@ export function ProfilePage() {
   const [phone, setPhone] = useState<string | null>(null);
   const [lineId, setLineId] = useState<string | null>(null);
   const [address, setAddress] = useState<string | null>(null);
-  const [picture, setPicture] = useState<string>();
-  const [pictureError, setPictureError] = useState("");
-  const pictureInput = useRef<HTMLInputElement>(null);
+  const [selectedGo, setSelectedGo] = useState<"GO 1" | "GO 2" | null>(null);
 
   const displayName = name ?? profile.name;
   const displayPhone = phone ?? profile.phone;
   const displayLineId = lineId ?? profile.lineId;
   const displayAddress = address ?? (profile.address || "");
-  const avatarSrc = picture || profile.image || "";
-
-  useEffect(
-    () => () => {
-      if (picture && picture.startsWith("blob:")) {
-        URL.revokeObjectURL(picture);
-      }
-    },
-    [picture]
-  );
+  const displayGo = selectedGo ?? profile.selectedGo;
+  const avatarSrc = profile.image || "";
 
   const handleSave = () => {
     updateProfile({
@@ -74,7 +61,7 @@ export function ProfilePage() {
       phone: displayPhone,
       lineId: displayLineId,
       address: displayAddress,
-      ...(picture && !picture.startsWith("blob:") ? { image: picture } : {}),
+      selectedGo: displayGo,
     });
   };
 
@@ -108,62 +95,43 @@ export function ProfilePage() {
                   initials
                 )}
               </span>
-              <div className="min-w-0">
-                <h2 className="font-display text-lg font-bold text-foreground">
-                  {profile.name || "Buyer CECIZ GO"}
-                </h2>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-lg font-bold text-foreground">
+                    {profile.name || "Buyer CECIZ GO"}
+                  </h2>
+                  {profile.approvalStatus && (
+                    <StatusBadge
+                      status={
+                        profile.approvalStatus === "APPROVED"
+                          ? "Approved"
+                          : profile.approvalStatus === "REJECTED"
+                            ? "Rejected"
+                            : "Pending"
+                      }
+                    />
+                  )}
+                </div>
                 <p className="text-sm text-muted-foreground">
                   CECIZ GO buyer · {profile.selectedGo}
                 </p>
-                <input
-                  ref={pictureInput}
-                  type="file"
-                  accept="image/*"
-                  aria-label="Choose profile picture"
-                  className="hidden"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    if (!file.type.startsWith("image/")) {
-                      setPictureError("Pilih file gambar (JPG/PNG/WEBP).");
-                      e.target.value = "";
-                      return;
-                    }
-                    setPictureError("");
-                    const localPreview = URL.createObjectURL(file);
-                    setPicture(localPreview);
-                    e.target.value = "";
-                    try {
-                      const uploadedUrl = await uploadImageMutation.mutateAsync(file);
-                      if (uploadedUrl) {
-                        setPicture(uploadedUrl);
-                        updateProfile({ image: uploadedUrl });
-                      }
-                    } catch {
-                      // Preview lokal tetap tampil jika upload R2 tidak diizinkan untuk role buyer
-                    }
-                  }}
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={uploadImageMutation.isPending}
-                  className="mt-2 font-bold cursor-pointer"
-                  onClick={() => pictureInput.current?.click()}
-                >
-                  {uploadImageMutation.isPending ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Camera className="size-4" />
-                  )}
-                  {avatarSrc ? "Edit picture" : "Add picture"}
-                </Button>
               </div>
             </div>
-            {pictureError && (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                {pictureError}
-              </p>
+
+            {profile.approvalStatus === "REJECTED" && (
+              <div className="mt-4 rounded-xl border border-[#F6B8B8] bg-[#FDE3E3] p-3 text-xs text-[#9B2C2C]">
+                <p className="font-bold">Akun ditolak oleh Admin</p>
+                <p className="mt-0.5">
+                  {profile.approvalRejectReason ||
+                    "Silakan perbarui ID LINE dan grup LINE di bawah lalu simpan untuk mengajukan ulang."}
+                </p>
+              </div>
+            )}
+
+            {profile.approvalStatus === "PENDING" && (
+              <div className="mt-4 rounded-xl border border-[#F6D28A] bg-[#FFF2D6] p-3 text-xs text-[#7A4F00]">
+                Akun kamu sedang menunggu persetujuan Admin berdasarkan ID LINE & Group LINE.
+              </div>
             )}
 
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -206,6 +174,29 @@ export function ProfilePage() {
                   onChange={(e) => setPhone(e.target.value)}
                   className="mt-2 h-11"
                 />
+              </div>
+              <div className="sm:col-span-2">
+                <Label>Group LINE</Label>
+                <div className="mt-2 grid grid-cols-2 gap-3">
+                  {(["GO 1", "GO 2"] as const).map((g) => (
+                    <button
+                      type="button"
+                      key={g}
+                      onClick={() => setSelectedGo(g)}
+                      className={`flex h-11 items-center justify-center gap-2 rounded-lg border text-sm font-bold transition-colors cursor-pointer ${
+                        displayGo === g
+                          ? "border-primary bg-primary-soft text-primary-deep"
+                          : "bg-surface text-muted-foreground hover:border-primary/50"
+                      }`}
+                    >
+                      {displayGo === g && <CheckCircle2 className="size-4" />}
+                      {g}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  Mengubah ID LINE atau Group LINE akan mengajukan ulang verifikasi akun ke Admin.
+                </p>
               </div>
               <div className="sm:col-span-2">
                 <Label htmlFor="address">Alamat pengiriman</Label>

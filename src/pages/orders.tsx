@@ -19,7 +19,10 @@ export function OrdersPage() {
   const data = orders.filter(
     (o) =>
       (country === "all" || o.country === country) &&
-      (status === "all" || (status === "active" ? o.status !== "Completed" : o.status === status))
+      (status === "all" ||
+        (status === "active"
+          ? o.status !== "Completed" && o.status !== "Cancelled"
+          : o.status === status))
   );
 
   return (
@@ -50,11 +53,14 @@ export function OrdersPage() {
           <SelectContent>
             <SelectItem value="active">Active orders</SelectItem>
             <SelectItem value="all">All status</SelectItem>
-            <SelectItem value="Ordered">Ordered</SelectItem>
-            <SelectItem value="Arrived Warehouse">At warehouse</SelectItem>
+            <SelectItem value="Ordered">Ordered / PO</SelectItem>
+            <SelectItem value="On Seller Hand">On Seller Hand</SelectItem>
+            <SelectItem value="Arrived Warehouse">At WH Luar</SelectItem>
             <SelectItem value="OTW Indonesia">OTW Indonesia</SelectItem>
-            <SelectItem value="Arrived Indonesia">Arrived Indonesia</SelectItem>
+            <SelectItem value="Arrived Indonesia">At WH INA</SelectItem>
+            <SelectItem value="Ready">Bisa di-CO</SelectItem>
             <SelectItem value="Completed">Completed</SelectItem>
+            <SelectItem value="Cancelled">Cancelled</SelectItem>
           </SelectContent>
         </Select>
       </div>
