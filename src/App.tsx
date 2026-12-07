@@ -11,10 +11,11 @@ import { TrackingPage } from "@/pages/tracking";
 import { PaymentsPage } from "@/pages/payments";
 import { HistoryPage } from "@/pages/history";
 import { NotificationsPage } from "@/pages/notifications";
+import { PoAlbumPage } from "@/pages/po-album";
 import { ProfilePage } from "@/pages/profile";
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { isLoggedIn, isAuthLoading, profile } = useBuyer();
+  const { isLoggedIn, isAuthLoading, profile, needsWelcome } = useBuyer();
 
   if (isAuthLoading) {
     return (
@@ -28,7 +29,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
     return <Navigate to="/login" replace />;
   }
 
-  if (profile.onboardingStatus !== "approved") {
+  if (profile.onboardingStatus !== "approved" || needsWelcome) {
     return <Navigate to="/onboarding" replace />;
   }
 
@@ -36,7 +37,7 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
 }
 
 function AppRoutes() {
-  const { isLoggedIn, isAuthLoading, profile } = useBuyer();
+  const { isLoggedIn, isAuthLoading, profile, needsWelcome } = useBuyer();
 
   return (
     <Routes>
@@ -49,7 +50,7 @@ function AppRoutes() {
               Memeriksa sesi akun...
             </div>
           ) : isLoggedIn ? (
-            profile.onboardingStatus === "approved" ? (
+            profile.onboardingStatus === "approved" && !needsWelcome ? (
               <Navigate to="/" replace />
             ) : (
               <Navigate to="/onboarding" replace />
@@ -60,7 +61,7 @@ function AppRoutes() {
         }
       />
 
-      {/* Onboarding / Register Route (hanya untuk buyer yang sudah login Google tapi belum onboarding) */}
+      {/* Onboarding / Gatekeeping Approval Route */}
       <Route
         path="/onboarding"
         element={
@@ -86,7 +87,7 @@ function AppRoutes() {
               Memeriksa sesi akun...
             </div>
           ) : isLoggedIn ? (
-            profile.onboardingStatus === "approved" ? (
+            profile.onboardingStatus === "approved" && !needsWelcome ? (
               <DashboardPage />
             ) : (
               <Navigate to="/onboarding" replace />
@@ -127,6 +128,14 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <PaymentsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/po-album"
+        element={
+          <ProtectedRoute>
+            <PoAlbumPage />
           </ProtectedRoute>
         }
       />

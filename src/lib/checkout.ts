@@ -17,16 +17,19 @@ export const initialCheckout: CheckoutConfig = {
 };
 
 export function validLink(url: string, kind: "form" | "shopee") {
+  if (!url) return false;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== "https:") return false;
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
     return kind === "form"
       ? parsed.hostname === "forms.gle" ||
           (parsed.hostname === "docs.google.com" && parsed.pathname.startsWith("/forms/"))
       : parsed.hostname === "shopee.co.id" ||
           parsed.hostname.endsWith(".shopee.co.id") ||
           parsed.hostname === "shope.ee" ||
-          parsed.hostname === "s.shopee.co.id";
+          parsed.hostname === "s.shopee.co.id" ||
+          parsed.hostname === "id.shp.ee" ||
+          parsed.hostname === "shp.ee";
   } catch {
     return false;
   }

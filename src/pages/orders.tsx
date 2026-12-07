@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { AppShell, EmptyState, OrderCard, PageHeader } from "@/components/buyer-ui";
-import { OpenBatchesSection } from "@/components/open-batches-section";
 import {
   Select,
   SelectContent,
@@ -83,11 +82,9 @@ export function OrdersPage() {
       ) : (
         <EmptyState
           title="Belum ada pesanan pada filter ini"
-          description="Pesanan yang kamu buat atau diubah filternya akan muncul di sini."
+          description="Pesanan yang direkap oleh Admin dari grup LINE akan otomatis muncul di sini."
         />
       )}
-
-      <OpenBatchesSection />
     </AppShell>
   );
 }

@@ -8,7 +8,6 @@ import {
   SummaryIcon,
 } from "@/components/buyer-ui";
 import { Announcements } from "@/components/announcements";
-import { OpenBatchesSection } from "@/components/open-batches-section";
 import { Button } from "@/components/ui/button";
 import { useBuyer } from "@/context/buyer-context";
 import {
@@ -73,33 +72,6 @@ export function DashboardPage() {
         description="Pantau status pesanan group order, tagihan, dan pengiriman paketmu secara real-time."
       />
 
-      {hasBackendSession && profile.approvalStatus && profile.approvalStatus !== "APPROVED" && (
-        <div
-          className={`mb-6 flex flex-col gap-2 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
-            profile.approvalStatus === "REJECTED"
-              ? "border-[#F6B8B8] bg-[#FDE3E3] text-[#9B2C2C]"
-              : "border-[#F6D28A] bg-[#FFF2D6] text-[#7A4F00]"
-          }`}
-        >
-          <div className="text-sm">
-            <p className="font-bold">
-              {profile.approvalStatus === "REJECTED"
-                ? "Pengajuan akun buyer ditolak oleh Admin"
-                : "Akun kamu sedang menunggu persetujuan Admin"}
-            </p>
-            <p className="mt-0.5 text-xs opacity-90">
-              {profile.approvalStatus === "REJECTED"
-                ? profile.approvalRejectReason ||
-                  "Perbarui ID LINE dan grup LINE pada halaman Profil untuk pengajuan ulang."
-                : "Kamu tetap bisa memantau batch, namun pembuatan pesanan baru akan aktif setelah akun disetujui."}
-            </p>
-          </div>
-          <Button asChild size="sm" variant="outline" className="shrink-0 bg-white font-bold">
-            <Link to="/profile">Cek Profil</Link>
-          </Button>
-        </div>
-      )}
-
       {/* 4 KPI Summary Cards */}
       <section className="grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
         {[
@@ -124,9 +96,6 @@ export function DashboardPage() {
           </div>
         ))}
       </section>
-
-      {/* Open Batches from Admin */}
-      <OpenBatchesSection compact />
 
       {/* Announcements */}
       <Announcements />
@@ -173,7 +142,7 @@ export function DashboardPage() {
         ) : (
           <EmptyState
             title="Belum ada pesanan aktif"
-            description="Pesanan yang kamu buat dari Open Group Order Batches akan langsung tampil di sini."
+            description="Pesanan yang kamu pesan melalui grup LINE dan direkap oleh Admin akan langsung tampil di sini."
           />
         )}
       </section>

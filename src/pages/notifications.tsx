@@ -1,5 +1,16 @@
-import { Link } from "react-router";
-import { AlarmClock, ArrowLeft, Bell, FileText, Receipt, Truck, WalletCards } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import {
+  AlarmClock,
+  ArrowLeft,
+  Bell,
+  Boxes,
+  ChevronRight,
+  FileText,
+  Receipt,
+  ShieldCheck,
+  Truck,
+  WalletCards,
+} from "lucide-react";
 import { AppShell, EmptyState, PageHeader } from "@/components/buyer-ui";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,19 +22,33 @@ import {
 function getNotificationIcon(type: string) {
   const t = type.toLowerCase();
   if (t.includes("tax")) return Receipt;
-  if (t.includes("tracking") || t.includes("checkout")) return Truck;
+  if (t.includes("tracking") || t.includes("checkout") || t.includes("ship")) return Truck;
   if (t.includes("payment")) return WalletCards;
   if (t.includes("invoice")) return FileText;
-  if (t.includes("reminder") || t.includes("late")) return AlarmClock;
+  if (t.includes("order") || t.includes("batch")) return Boxes;
+  if (t.includes("approv") || t.includes("account") || t.includes("buyer")) return ShieldCheck;
+  if (t.includes("reminder") || t.includes("late") || t.includes("overdue") || t.includes("penalty")) {
+    return AlarmClock;
+  }
   return Bell;
 }
 
 export function NotificationsPage() {
+  const navigate = useNavigate();
   const { data: notifs = [], isLoading } = useBuyerNotificationsQuery();
   const markReadMutation = useMarkNotificationReadMutation();
   const markAllReadMutation = useMarkAllNotificationsReadMutation();
 
   const hasUnread = notifs.some((n) => n.unread);
+
+  const handleOpenNotification = (n: { id: string; unread: boolean; targetPath?: string }) => {
+    if (n.unread) {
+      markReadMutation.mutate(n.id);
+    }
+    if (n.targetPath) {
+      navigate(n.targetPath);
+    }
+  };
 
   return (
     <AppShell>
@@ -68,13 +93,17 @@ export function NotificationsPage() {
             return (
               <article
                 key={n.id}
-                onClick={() => {
-                  if (n.unread) {
-                    markReadMutation.mutate(n.id);
+                role="button"
+                tabIndex={0}
+                onClick={() => handleOpenNotification(n)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleOpenNotification(n);
                   }
                 }}
-                className={`relative grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4 shadow-card transition ${
-                  n.unread ? "border-primary/40 bg-card cursor-pointer" : "border-border"
+                className={`group relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border bg-card p-4 shadow-card transition cursor-pointer hover:border-primary/50 hover:shadow-md ${
+                  n.unread ? "border-primary/40 bg-card" : "border-border"
                 }`}
               >
                 {n.unread && (
@@ -83,11 +112,14 @@ export function NotificationsPage() {
                 <span className="grid size-10 place-items-center rounded-xl bg-primary-soft text-primary-deep">
                   <Icon className="size-5" />
                 </span>
-                <div className="min-w-0 pr-4">
-                  <p className="font-semibold text-foreground">{n.title}</p>
+                <div className="min-w-0 pr-2">
+                  <p className="font-semibold text-foreground group-hover:text-primary-deep transition-colors">
+                    {n.title}
+                  </p>
                   <p className="mt-1 text-sm text-muted-foreground">{n.detail}</p>
                   <p className="mt-2 text-xs font-medium text-muted-foreground">{n.time}</p>
                 </div>
+                <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary-deep" />
               </article>
             );
           })}

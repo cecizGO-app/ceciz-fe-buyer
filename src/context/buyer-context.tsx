@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { INITIAL_BUYER_PROFILE } from "@/data/demo-data";
 import {
   buyerQueryKeys,
+  flattenBuyerProfile,
   useAuthSessionQuery,
   useBuyerProfileQuery,
   useCompleteOnboardingMutation,
@@ -10,7 +11,9 @@ import {
   useUpdateBuyerProfileMutation,
 } from "@/hooks/use-buyer-queries";
 import type {
+  ApprovalStatus,
   BuyerProfile,
+  OnboardingStatus,
   Order,
   TaxBill,
   PaymentRecord,
@@ -29,8 +32,10 @@ const PROFILES_BY_EMAIL_KEY = "ceciz_profiles_by_email";
 const SAVED_ONBOARDING_KEY = "ceciz_saved_onboarding";
 
 function lineGroupToSelectedGo(lg?: string | null): "GO 1" | "GO 2" | undefined {
-  if (lg === "GO_2" || lg === "GO 2") return "GO 2";
-  if (lg === "GO_1" || lg === "GO 1") return "GO 1";
+  if (!lg) return undefined;
+  const norm = lg.trim().toUpperCase().replace(/\s+/g, "_");
+  if (norm === "GO_2" || norm === "GO2") return "GO 2";
+  if (norm === "GO_1" || norm === "GO1") return "GO 1";
   return undefined;
 }
 
@@ -58,6 +63,8 @@ function sanitizeStoredProfile(raw: Partial<BuyerProfile>): BuyerProfile {
     image: raw.image || "",
     selectedGo: raw.selectedGo === "GO 2" ? "GO 2" : "GO 1",
     onboardingStatus: raw.onboardingStatus || "not_submitted",
+    approvalStatus: raw.approvalStatus,
+    approvalRejectReason: raw.approvalRejectReason ?? null,
     isDemoAccount: false,
   };
 }
@@ -80,27 +87,21 @@ function readProfilesByEmail(): Record<string, BuyerProfile> {
 }
 
 function saveProfileForEmail(profileToSave: BuyerProfile) {
-  if (profileToSave.onboardingStatus !== "approved") return;
+  if (!profileToSave.email) return;
   try {
-    localStorage.setItem(SAVED_ONBOARDING_KEY, JSON.stringify(profileToSave));
-    if (profileToSave.email) {
-      const map = readProfilesByEmail();
-      map[profileToSave.email.toLowerCase()] = profileToSave;
-      localStorage.setItem(PROFILES_BY_EMAIL_KEY, JSON.stringify(map));
+    const map = readProfilesByEmail();
+    map[profileToSave.email.toLowerCase()] = profileToSave;
+    localStorage.setItem(PROFILES_BY_EMAIL_KEY, JSON.stringify(map));
+    if (profileToSave.onboardingStatus === "approved") {
+      localStorage.setItem(SAVED_ONBOARDING_KEY, JSON.stringify(profileToSave));
     }
   } catch {
     // Ignore storage quota errors
   }
 }
 
-function readSavedOnboarding(): BuyerProfile | null {
-  try {
-    const raw = localStorage.getItem(SAVED_ONBOARDING_KEY);
-    if (!raw) return null;
-    return sanitizeStoredProfile(JSON.parse(raw) as Partial<BuyerProfile>);
-  } catch {
-    return null;
-  }
+function welcomeStorageKey(email?: string): string {
+  return email ? `ceciz_awaiting_welcome_${email.toLowerCase()}` : "";
 }
 
 interface BuyerContextType {
@@ -108,6 +109,9 @@ interface BuyerContextType {
   hasBackendSession: boolean;
   isLoggedIn: boolean;
   isAuthLoading: boolean;
+  needsWelcome: boolean;
+  dismissWelcome: () => void;
+  refetchProfile: () => Promise<void>;
   orders: Order[];
   taxBills: TaxBill[];
   paymentRecords: PaymentRecord[];
@@ -125,7 +129,7 @@ interface BuyerContextType {
     phone?: string;
     address?: string;
     selectedGo: "GO 1" | "GO 2";
-  }) => Promise<void>;
+  }) => Promise<ApprovalStatus>;
   adminApproveOnboarding: () => void;
   setSelectedOrderId: (id: string | null) => void;
   setSelectedTaxBillId: (id: string | null) => void;
@@ -138,7 +142,7 @@ interface BuyerContextType {
     method: string,
     proofUrl: string
   ) => { success: boolean; message: string };
-  updateProfile: (updated: Partial<BuyerProfile>) => void;
+  updateProfile: (updated: Partial<BuyerProfile>) => Promise<void>;
   showToast: (msg: string) => void;
 }
 
@@ -172,9 +176,12 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
   const { data: sessionData, isPending: isSessionPending } = useAuthSessionQuery(!isSigningOut);
   const hasBackendSession = !isSigningOut && Boolean(sessionData?.user);
 
-  const { data: backendProfile, isPending: isProfilePending } = useBuyerProfileQuery(
-    hasBackendSession
-  );
+  const {
+    data: backendProfile,
+    isPending: isProfilePending,
+    refetch: refetchBackendProfile,
+  } = useBuyerProfileQuery(hasBackendSession);
+
   const updateProfileMutation = useUpdateBuyerProfileMutation();
   const completeOnboardingMutation = useCompleteOnboardingMutation();
   const signOutMutation = useSignOutMutation();
@@ -183,16 +190,12 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     const saved = localStorage.getItem("ceciz_buyer_profile");
     if (saved) {
       try {
-        const parsed = sanitizeStoredProfile(JSON.parse(saved) as Partial<BuyerProfile>);
-        if (parsed.onboardingStatus === "approved") {
-          saveProfileForEmail(parsed);
-        }
-        return parsed;
+        return sanitizeStoredProfile(JSON.parse(saved) as Partial<BuyerProfile>);
       } catch {
-        return readSavedOnboarding() || INITIAL_BUYER_PROFILE;
+        return INITIAL_BUYER_PROFILE;
       }
     }
-    return readSavedOnboarding() || INITIAL_BUYER_PROFILE;
+    return INITIAL_BUYER_PROFILE;
   });
 
   const [isLocalLoggedIn, setIsLocalLoggedIn] = React.useState<boolean>(() => {
@@ -218,33 +221,9 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     return localStorage.getItem("ceciz_logged_in") === "true";
   });
 
-  // Sinkronkan data lokal (misal "kiko") ke ceciz-backend jika sebelumnya belum tersimpan di DB
-  const syncedOnceRef = React.useRef(false);
-  React.useEffect(() => {
-    if (!hasBackendSession || !backendProfile || syncedOnceRef.current) return;
-    const dbLine = backendProfile.idLine || backendProfile.id_line || backendProfile.lineId;
-    if (!dbLine && localProfile.lineId && localProfile.name) {
-      syncedOnceRef.current = true;
-      updateProfileMutation.mutate({
-        name: localProfile.name,
-        idLine: localProfile.lineId,
-        lineGroup: selectedGoToLineGroup(localProfile.selectedGo),
-        contact: localProfile.phone || undefined,
-        address: localProfile.address || undefined,
-      });
-      if (localProfile.onboardingStatus === "approved") {
-        completeOnboardingMutation.mutate();
-      }
-    }
-  }, [
-    hasBackendSession,
-    backendProfile,
-    localProfile,
-    updateProfileMutation,
-    completeOnboardingMutation,
-  ]);
+  const [welcomeDismissedFor, setWelcomeDismissedFor] = React.useState<string>("");
 
-  // Gabungkan data profil dari ceciz-backend + cache akun yang pernah onboarding
+  // Gabungkan data profil dari ceciz-backend (prioritas utama) + fallback cache milik email yang sama
   const profile = React.useMemo<BuyerProfile>(() => {
     const realEmail =
       backendProfile?.email || sessionData?.user?.email || localProfile.email || "";
@@ -252,33 +231,28 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     const knownByEmail = realEmail
       ? readProfilesByEmail()[realEmail.toLowerCase()]
       : undefined;
-    const savedFallback = readSavedOnboarding();
 
     const savedGoForEmail = realEmail
       ? (localStorage.getItem(`ceciz_go_${realEmail}`) as "GO 1" | "GO 2" | null)
       : null;
 
     if (!sessionData?.user && !backendProfile) {
-      const base =
-        localProfile.onboardingStatus === "approved"
-          ? localProfile
-          : knownByEmail || savedFallback || localProfile;
       return {
-        ...base,
-        email: realEmail || base.email,
-        selectedGo: savedGoForEmail || base.selectedGo || "GO 1",
+        ...(knownByEmail || localProfile),
+        email: realEmail || localProfile.email,
+        selectedGo: savedGoForEmail || localProfile.selectedGo || "GO 1",
       };
     }
 
-    const cachedAccount =
-      knownByEmail ||
-      (localProfile.email && realEmail && localProfile.email.toLowerCase() === realEmail.toLowerCase()
+    // Hanya gunakan cache lokal jika email-nya persis sama dengan sesi aktif
+    const matchingLocal =
+      localProfile.email &&
+        realEmail &&
+        localProfile.email.toLowerCase() === realEmail.toLowerCase()
         ? localProfile
-        : !localProfile.email && localProfile.onboardingStatus === "approved"
-          ? localProfile
-          : savedFallback && (!savedFallback.email || savedFallback.email.toLowerCase() === realEmail.toLowerCase())
-            ? savedFallback
-            : null);
+        : null;
+
+    const cachedAccount = matchingLocal || knownByEmail || null;
 
     const dbLine =
       backendProfile?.idLine || backendProfile?.id_line || backendProfile?.lineId || "";
@@ -287,38 +261,73 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     const dbSelectedGo = lineGroupToSelectedGo(
       backendProfile?.lineGroup || backendProfile?.line_group || backendProfile?.selectedGo
     );
-    const dbApprovalStatus =
-      backendProfile?.approvalStatus || backendProfile?.approval_status;
+
+    const rawApproval = (
+      backendProfile?.approvalStatus ||
+      backendProfile?.approval_status ||
+      ""
+    ).toUpperCase();
+
     const dbApprovalRejectReason =
       backendProfile?.approvalRejectReason ?? backendProfile?.approval_reject_reason ?? null;
 
-    const onboardedInDb = Boolean(
+    const hasSubmittedDataInDb = Boolean(
+      dbLine ||
+      backendProfile?.approvalSubmittedAt ||
+      backendProfile?.approval_submitted_at ||
       backendProfile?.isOnboarded ||
-        backendProfile?.is_onboarded ||
-        backendProfile?.hasOnboarded ||
-        backendProfile?.has_onboarded ||
-        backendProfile?.hasCompletedOnboarding ||
-        backendProfile?.has_completed_onboarding ||
-        backendProfile?.onboarded ||
-        backendProfile?.onboardingCompleted ||
-        backendProfile?.onboarding_completed ||
-        backendProfile?.onboardedAt ||
-        backendProfile?.onboarded_at ||
-        backendProfile?.onboardingCompletedAt ||
-        backendProfile?.onboarding_completed_at ||
-        dbLine ||
-        backendProfile?.onboardingStatus?.toLowerCase() === "approved" ||
-        backendProfile?.onboarding_status?.toLowerCase() === "approved" ||
-        cachedAccount?.onboardingStatus === "approved"
+      backendProfile?.is_onboarded ||
+      backendProfile?.hasOnboarded ||
+      backendProfile?.has_onboarded ||
+      backendProfile?.hasCompletedOnboarding ||
+      backendProfile?.has_completed_onboarding ||
+      backendProfile?.onboarded ||
+      backendProfile?.onboardingCompleted ||
+      backendProfile?.onboarding_completed ||
+      backendProfile?.onboardedAt ||
+      backendProfile?.onboarded_at ||
+      backendProfile?.onboardingCompletedAt ||
+      backendProfile?.onboarding_completed_at
     );
 
+    let resolvedApprovalStatus: ApprovalStatus;
+    let resolvedOnboardingStatus: OnboardingStatus;
+
+    if (rawApproval === "APPROVED") {
+      resolvedApprovalStatus = "APPROVED";
+      resolvedOnboardingStatus = "approved";
+    } else if (rawApproval === "REJECTED") {
+      resolvedApprovalStatus = "REJECTED";
+      resolvedOnboardingStatus = "rejected";
+    } else if (rawApproval === "UNSUBMITTED") {
+      resolvedApprovalStatus = "UNSUBMITTED";
+      resolvedOnboardingStatus = "not_submitted";
+    } else if (rawApproval === "PENDING") {
+      // Jika akun baru default DB = PENDING namun belum isi ID LINE / belum submit onboarding,
+      // arahkan ke form registrasi dulu agar tidak terjebak di layar tunggu dengan data kosong.
+      if (hasSubmittedDataInDb || cachedAccount?.onboardingStatus === "pending_approval") {
+        resolvedApprovalStatus = "PENDING";
+        resolvedOnboardingStatus = "pending_approval";
+      } else {
+        resolvedApprovalStatus = "UNSUBMITTED";
+        resolvedOnboardingStatus = "not_submitted";
+      }
+    } else {
+      // Fallback jika backend tidak mengirim approvalStatus sama sekali
+      if (hasSubmittedDataInDb) {
+        resolvedApprovalStatus = "APPROVED";
+        resolvedOnboardingStatus = "approved";
+      } else {
+        resolvedApprovalStatus = "UNSUBMITTED";
+        resolvedOnboardingStatus = "not_submitted";
+      }
+    }
+
+    // Prioritaskan data database (backendProfile.name) di atas cache lokal
     const resolvedName =
       backendProfile?.name ||
-      (cachedAccount?.onboardingStatus === "approved" && cachedAccount.name
-        ? cachedAccount.name
-        : "") ||
-      sessionData?.user?.name ||
       cachedAccount?.name ||
+      sessionData?.user?.name ||
       "";
 
     return {
@@ -327,10 +336,7 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       email: realEmail,
       phone: dbPhone || cachedAccount?.phone || "",
       lineId: dbLine || cachedAccount?.lineId || "",
-      lineDn:
-        backendProfile?.lineDn ||
-        cachedAccount?.lineDn ||
-        resolvedName,
+      lineDn: backendProfile?.lineDn || backendProfile?.name || cachedAccount?.lineDn || resolvedName,
       address: dbAddress || cachedAccount?.address || "",
       image:
         backendProfile?.image ||
@@ -342,12 +348,41 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
         savedGoForEmail ||
         cachedAccount?.selectedGo ||
         "GO 1",
-      onboardingStatus: onboardedInDb ? "approved" : "not_submitted",
-      approvalStatus: dbApprovalStatus || "PENDING",
+      onboardingStatus: resolvedOnboardingStatus,
+      approvalStatus: resolvedApprovalStatus,
       approvalRejectReason: dbApprovalRejectReason,
       isDemoAccount: false,
     };
   }, [localProfile, sessionData, backendProfile]);
+
+  // Tandai bahwa buyer pernah berada di status PENDING agar layar sambutan tampil sekali saat APPROVED
+  React.useEffect(() => {
+    if (hasBackendSession && profile.onboardingStatus === "pending_approval" && profile.email) {
+      const key = welcomeStorageKey(profile.email);
+      if (key) {
+        localStorage.setItem(key, "true");
+      }
+    }
+  }, [hasBackendSession, profile.onboardingStatus, profile.email]);
+
+  const needsWelcome = React.useMemo(() => {
+    if (profile.onboardingStatus !== "approved" || !profile.email) return false;
+    if (welcomeDismissedFor === profile.email.toLowerCase()) return false;
+    const key = welcomeStorageKey(profile.email);
+    return key ? localStorage.getItem(key) === "true" : false;
+  }, [profile.onboardingStatus, profile.email, welcomeDismissedFor]);
+
+  const dismissWelcome = React.useCallback(() => {
+    if (profile.email) {
+      const key = welcomeStorageKey(profile.email);
+      if (key) localStorage.removeItem(key);
+      setWelcomeDismissedFor(profile.email.toLowerCase());
+    }
+  }, [profile.email]);
+
+  const refetchProfile = React.useCallback(async () => {
+    await refetchBackendProfile();
+  }, [refetchBackendProfile]);
 
   const isLoggedIn = !isSigningOut && (hasBackendSession || isLocalLoggedIn);
   const isAuthLoading =
@@ -365,12 +400,12 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (!isLoggedIn) return;
+    if (!isLoggedIn || !profile.email) return;
     localStorage.setItem("ceciz_buyer_profile", JSON.stringify(profile));
     if (profile.onboardingStatus === "approved") {
       saveProfileForEmail(profile);
     }
-    if (profile.email && profile.selectedGo) {
+    if (profile.selectedGo) {
       localStorage.setItem(`ceciz_go_${profile.email}`, profile.selectedGo);
     }
   }, [profile, isLoggedIn]);
@@ -383,7 +418,7 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 4000);
+    }, 4500);
   }, []);
 
   const loginAsDemo = React.useCallback(() => {
@@ -394,19 +429,18 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
   }, [showToast]);
 
   const logout = React.useCallback(() => {
-    // Simpan profil yang sudah approved sebelum menghapus sesi aktif
-    if (profile.onboardingStatus === "approved") {
-      saveProfileForEmail(profile);
-    }
-
-    // Matikan sesi aktif secara sinkron agar router langsung kembali ke Landing Page (/login)
-    // tanpa pernah lompat ke /onboarding
+    // Hapus SEMUA cache profil agar data buyer sebelumnya tidak bocor ke akun buyer baru
+    setWelcomeDismissedFor("");
     sessionStorage.setItem("ceciz_signed_out", "true");
     setIsSigningOut(true);
     setIsLocalLoggedIn(false);
+    setProfile(INITIAL_BUYER_PROFILE);
+
     localStorage.removeItem("ceciz_logged_in");
     localStorage.removeItem("ceciz_oauth_pending");
     localStorage.removeItem("ceciz_buyer_profile");
+    localStorage.removeItem(SAVED_ONBOARDING_KEY);
+    localStorage.removeItem(PROFILES_BY_EMAIL_KEY);
 
     void queryClient.cancelQueries();
     queryClient.setQueryData(buyerQueryKeys.session, null);
@@ -419,7 +453,7 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     });
 
     showToast("Anda telah keluar dari akun.");
-  }, [profile, queryClient, signOutMutation, showToast]);
+  }, [queryClient, signOutMutation, showToast]);
 
   const submitOnboarding = React.useCallback(
     async (data: {
@@ -428,14 +462,76 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       phone?: string;
       address?: string;
       selectedGo: "GO 1" | "GO 2";
-    }) => {
+    }): Promise<ApprovalStatus> => {
       sessionStorage.removeItem("ceciz_signed_out");
       setIsSigningOut(false);
 
       const currentEmail = backendProfile?.email || sessionData?.user?.email || profile.email || "";
+      const lineGroup = selectedGoToLineGroup(data.selectedGo) || "GO_1";
+
       if (currentEmail) {
         localStorage.setItem(`ceciz_go_${currentEmail}`, data.selectedGo);
       }
+
+      let serverApprovalStatus: ApprovalStatus = "PENDING";
+      let serverRejectReason: string | null = null;
+
+      if (hasBackendSession) {
+        // WAJIB kirim lineGroup ("GO_1" | "GO_2") dan JANGAN diam-diam menelan error
+        const patchRes = await updateProfileMutation.mutateAsync({
+          name: data.lineDn,
+          idLine: data.lineId,
+          lineGroup,
+          contact: data.phone || null,
+          address: data.address || null,
+        });
+
+        try {
+          await completeOnboardingMutation.mutateAsync();
+        } catch (err) {
+          const afterPatch = flattenBuyerProfile(patchRes);
+          const patchStatus = (
+            afterPatch.approvalStatus ||
+            afterPatch.approval_status ||
+            ""
+          ).toUpperCase();
+          if (patchStatus !== "PENDING" && patchStatus !== "APPROVED") {
+            throw err;
+          }
+        }
+
+        const refreshed = await refetchBackendProfile();
+        const latest = refreshed.data || flattenBuyerProfile(patchRes);
+        const latestApproval = (
+          latest?.approvalStatus ||
+          latest?.approval_status ||
+          "PENDING"
+        ).toUpperCase();
+
+        if (latestApproval === "APPROVED") {
+          serverApprovalStatus = "APPROVED";
+        } else if (latestApproval === "REJECTED") {
+          serverApprovalStatus = "REJECTED";
+        } else {
+          serverApprovalStatus = "PENDING";
+        }
+        serverRejectReason =
+          latest?.approvalRejectReason ?? latest?.approval_reject_reason ?? null;
+      }
+
+      if (currentEmail) {
+        const key = welcomeStorageKey(currentEmail);
+        if (key) {
+          localStorage.setItem(key, "true");
+        }
+      }
+
+      const finalOnboardingStatus: OnboardingStatus =
+        serverApprovalStatus === "APPROVED"
+          ? "approved"
+          : serverApprovalStatus === "REJECTED"
+            ? "rejected"
+            : "pending_approval";
 
       const nextProfile: BuyerProfile = {
         ...profile,
@@ -446,30 +542,24 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
         phone: data.phone ?? profile.phone,
         address: data.address ?? profile.address,
         selectedGo: data.selectedGo,
-        onboardingStatus: "approved",
+        onboardingStatus: finalOnboardingStatus,
+        approvalStatus: serverApprovalStatus,
+        approvalRejectReason: serverRejectReason,
         isDemoAccount: false,
       };
 
       setIsLocalLoggedIn(true);
       setProfile(nextProfile);
+      localStorage.setItem("ceciz_buyer_profile", JSON.stringify(nextProfile));
       saveProfileForEmail(nextProfile);
 
-      if (hasBackendSession) {
-        try {
-          await updateProfileMutation.mutateAsync({
-            name: data.lineDn,
-            idLine: data.lineId,
-            lineGroup: selectedGoToLineGroup(data.selectedGo),
-            contact: data.phone || null,
-            address: data.address || null,
-          });
-          await completeOnboardingMutation.mutateAsync();
-        } catch {
-          // Tetap lanjutkan jika field opsional diabaikan server
-        }
+      if (serverApprovalStatus === "APPROVED") {
+        showToast("Pendaftaran akun buyer berhasil dan telah disetujui!");
+      } else {
+        showToast("Pengajuan akun berhasil dikirim! Menunggu persetujuan Admin.");
       }
 
-      showToast("Pendaftaran akun buyer berhasil disimpan!");
+      return serverApprovalStatus;
     },
     [
       backendProfile,
@@ -478,6 +568,7 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       hasBackendSession,
       updateProfileMutation,
       completeOnboardingMutation,
+      refetchBackendProfile,
       showToast,
     ]
   );
@@ -486,16 +577,18 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     sessionStorage.removeItem("ceciz_signed_out");
     setIsSigningOut(false);
     setIsLocalLoggedIn(true);
-    setProfile((prev) => {
-      const updated: BuyerProfile = { ...prev, onboardingStatus: "approved" };
-      saveProfileForEmail(updated);
-      return updated;
-    });
+    const updated: BuyerProfile = {
+      ...profile,
+      onboardingStatus: "approved",
+      approvalStatus: "APPROVED",
+    };
+    setProfile(updated);
+    saveProfileForEmail(updated);
     if (hasBackendSession) {
       completeOnboardingMutation.mutate();
     }
     showToast("Akun berhasil diaktifkan!");
-  }, [hasBackendSession, completeOnboardingMutation, showToast]);
+  }, [profile, hasBackendSession, completeOnboardingMutation, showToast]);
 
   const openUploadModal = React.useCallback((taxBillId?: string) => {
     if (taxBillId) {
@@ -527,38 +620,50 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
   }, [closeUploadModal, showToast]);
 
   const updateProfile = React.useCallback(
-    (updated: Partial<BuyerProfile>) => {
-      setProfile((prev) => {
-        const next: BuyerProfile = { ...prev, ...updated };
-        if (next.onboardingStatus === "approved") {
-          saveProfileForEmail(next);
-        }
-        return next;
-      });
+    async (updated: Partial<BuyerProfile>) => {
+      const currentEmail =
+        updated.email ||
+        backendProfile?.email ||
+        sessionData?.user?.email ||
+        profile.email ||
+        "";
+
+      const next: BuyerProfile = {
+        ...profile,
+        ...updated,
+        email: currentEmail,
+        isDemoAccount: false,
+      };
 
       if (hasBackendSession) {
-        updateProfileMutation.mutate(
-          {
+        try {
+          await updateProfileMutation.mutateAsync({
             name: updated.name,
             contact: updated.phone !== undefined ? updated.phone || null : undefined,
             idLine: updated.lineId !== undefined ? updated.lineId || null : undefined,
             lineGroup: selectedGoToLineGroup(updated.selectedGo),
             address: updated.address !== undefined ? updated.address || null : undefined,
-          },
-          {
-            onSuccess: () => {
-              showToast("Profil berhasil diperbarui ke database.");
-            },
-            onError: (err) => {
-              showToast(err.message || "Gagal memperbarui profil ke server.");
-            },
+          });
+          setProfile(next);
+          localStorage.setItem("ceciz_buyer_profile", JSON.stringify(next));
+          saveProfileForEmail(next);
+          if (currentEmail && next.selectedGo) {
+            localStorage.setItem(`ceciz_go_${currentEmail}`, next.selectedGo);
           }
-        );
+          showToast("Profil berhasil diperbarui ke database.");
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "Gagal memperbarui profil ke server.";
+          showToast(msg);
+          throw err;
+        }
       } else {
+        setProfile(next);
+        localStorage.setItem("ceciz_buyer_profile", JSON.stringify(next));
+        saveProfileForEmail(next);
         showToast("Profil berhasil diperbarui.");
       }
     },
-    [hasBackendSession, updateProfileMutation, showToast]
+    [backendProfile, sessionData, profile, hasBackendSession, updateProfileMutation, showToast]
   );
 
   const value = React.useMemo(
@@ -567,6 +672,9 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       hasBackendSession,
       isLoggedIn,
       isAuthLoading,
+      needsWelcome,
+      dismissWelcome,
+      refetchProfile,
       orders,
       taxBills,
       paymentRecords,
@@ -595,6 +703,9 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       hasBackendSession,
       isLoggedIn,
       isAuthLoading,
+      needsWelcome,
+      dismissWelcome,
+      refetchProfile,
       orders,
       taxBills,
       paymentRecords,
@@ -624,7 +735,7 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
       {toastMessage && (
         <div className="fixed bottom-24 right-5 z-50 max-w-sm animate-in fade-in slide-in-from-bottom-4 sm:bottom-6 sm:right-6">
           <div className="flex items-center gap-2.5 rounded-xl border border-[#ADC9EE] bg-[#FFFFFF] px-4 py-3 text-sm font-medium text-[#1E3A66] shadow-[0_8px_24px_rgba(41,69,106,0.14)]">
-            <span className="flex size-2 rounded-full bg-[#1E6B4A]" />
+            <span className="flex size-2 shrink-0 rounded-full bg-[#1E6B4A]" />
             <span>{toastMessage}</span>
           </div>
         </div>

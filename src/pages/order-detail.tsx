@@ -152,6 +152,12 @@ export function OrderDetailPage() {
                 Bukti pembayaran kamu sedang menunggu verifikasi Admin.
               </p>
             )}
+
+            {pay === "Menunggu Harga" && (
+              <p className="mt-3 rounded-lg bg-cream p-3 text-xs font-medium text-cream-foreground">
+                Menunggu konfirmasi harga dari Admin sebelum pembayaran dapat dilakukan.
+              </p>
+            )}
           </div>
 
           <Button

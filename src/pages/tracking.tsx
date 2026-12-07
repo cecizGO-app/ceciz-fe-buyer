@@ -1,5 +1,16 @@
 import { useState } from "react";
-import { Check, ChevronRight, ExternalLink, LockKeyhole, MapPin, Package, Truck } from "lucide-react";
+import { Link } from "react-router";
+import {
+  Check,
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  LockKeyhole,
+  MapPin,
+  Package,
+  Truck,
+  WalletCards,
+} from "lucide-react";
 import { AppShell, EmptyState, PageHeader, StatusBadge } from "@/components/buyer-ui";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,16 +20,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useBuyerTrackingQuery, type NormalizedOrder } from "@/hooks/use-buyer-queries";
+import {
+  useBuyerOrdersQuery,
+  useBuyerTrackingQuery,
+  type NormalizedOrder,
+} from "@/hooks/use-buyer-queries";
 import { trackingStages } from "@/lib/mock-data";
 
 function ShipmentJourneyContent({
   shipment,
   current,
+  relatedOrderId,
 }: {
   shipment: NormalizedOrder;
   current: number;
+  relatedOrderId?: string;
 }) {
+  const formUrl = shipment.checkoutLinks?.googleFormOpen
+    ? shipment.checkoutLinks.googleFormUrl || ""
+    : "";
+  const shopeeUrl = shipment.checkoutLinks?.shopeeOpen
+    ? shipment.checkoutLinks.shopeeCheckoutUrl || ""
+    : "";
+  const showCheckoutBox = Boolean(formUrl || shopeeUrl);
+
   return (
     <div className="overflow-hidden rounded-xl">
       <div className="bg-sky-soft p-5 sm:p-6 rounded-t-xl">
@@ -103,7 +128,7 @@ function ShipmentJourneyContent({
           </div>
         </div>
 
-        {shipment.checkoutLinks && (
+        {showCheckoutBox && (
           <div className="mt-4 rounded-xl border border-[#B7E4CD] bg-[#DDF4E8]/50 p-4 space-y-3">
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-[#1E6B4A]">
@@ -114,10 +139,10 @@ function ShipmentJourneyContent({
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              {shipment.checkoutLinks.googleFormOpen && shipment.checkoutLinks.googleFormUrl && (
+              {formUrl && (
                 <Button asChild size="sm" className="bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold">
                   <a
-                    href={shipment.checkoutLinks.googleFormUrl}
+                    href={formUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -126,10 +151,10 @@ function ShipmentJourneyContent({
                   </a>
                 </Button>
               )}
-              {shipment.checkoutLinks.shopeeOpen && shipment.checkoutLinks.shopeeCheckoutUrl && (
+              {shopeeUrl && (
                 <Button asChild size="sm" variant="outline" className="border-[#1E6B4A]/30 bg-white font-bold text-[#1E6B4A]">
                   <a
-                    href={shipment.checkoutLinks.shopeeCheckoutUrl}
+                    href={shopeeUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -141,6 +166,22 @@ function ShipmentJourneyContent({
             </div>
           </div>
         )}
+
+        {/* Relasi langsung ke Invoice & Detail Pesanan Batch terkait (PRD Group A §9) */}
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
+          <Button asChild size="sm" variant="outline" className="font-bold">
+            <Link to={`/payments?batch=${encodeURIComponent(shipment.batch)}`}>
+              <WalletCards className="size-3.5" />
+              Lihat Invoice Batch
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="font-bold">
+            <Link to={relatedOrderId ? `/orders/${encodeURIComponent(relatedOrderId)}` : "/orders"}>
+              <FileText className="size-3.5" />
+              Detail Pesanan
+            </Link>
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -148,11 +189,19 @@ function ShipmentJourneyContent({
 
 export function TrackingPage() {
   const { data: shipments = [], isLoading } = useBuyerTrackingQuery();
+  const { data: orders = [] } = useBuyerOrdersQuery();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
   const selected = shipments.find((s) => s.id === selectedId) ?? shipments[0];
+  const matchedOrder = selected
+    ? orders.find(
+        (o) =>
+          (selected.batchId && o.batchId && o.batchId === selected.batchId) ||
+          o.batch.toUpperCase() === selected.batch.toUpperCase()
+      )
+    : undefined;
 
   if (isLoading) {
     return (
@@ -245,7 +294,11 @@ export function TrackingPage() {
 
         {/* Right Column: Desktop View Only */}
         <section className="hidden lg:block overflow-hidden rounded-xl border border-border bg-card shadow-card">
-          <ShipmentJourneyContent shipment={selected} current={current} />
+          <ShipmentJourneyContent
+            shipment={selected}
+            current={current}
+            relatedOrderId={matchedOrder?.id}
+          />
         </section>
       </div>
 
@@ -256,7 +309,11 @@ export function TrackingPage() {
             <DialogTitle>Shipment Detail {selected.batch}</DialogTitle>
             <DialogDescription>Live progress tracking untuk {selected.item}</DialogDescription>
           </DialogHeader>
-          <ShipmentJourneyContent shipment={selected} current={current} />
+          <ShipmentJourneyContent
+            shipment={selected}
+            current={current}
+            relatedOrderId={matchedOrder?.id}
+          />
         </DialogContent>
       </Dialog>
     </AppShell>

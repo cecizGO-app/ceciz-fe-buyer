@@ -1,5 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  API_BASE_URL,
+  ApiError,
   apiFetch,
   formatDateShort,
   formatDateTimeWib,
@@ -37,6 +39,8 @@ export const buyerQueryKeys = {
     ["buyer", "history", "batches", params] as const,
   historyPayments: (params?: { page?: number; limit?: number }) =>
     ["buyer", "history", "payments", params] as const,
+  poAlbums: (params?: { page?: number; limit?: number }) => ["buyer", "po-albums", params] as const,
+  pushVapidKey: ["buyer", "push", "vapid-public-key"] as const,
   faq: ["content", "faq"] as const,
   csContact: ["content", "cs-contact"] as const,
 };
@@ -165,21 +169,45 @@ export function useSignInGoogleMutation() {
       const targetPath = callbackPath || "/?auth_callback=google";
       const callbackURL = `${window.location.origin}${targetPath.startsWith("/") ? targetPath : `/${targetPath}`}`;
 
-      const res = await fetch("/ceciz-go-post", {
+      const requestBody = JSON.stringify({
+        provider: "google",
+        callbackURL,
+        disableRedirect: true,
+      });
+
+      let res = await fetch("/ceciz-go-post", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
         credentials: "include",
-        body: JSON.stringify({
-          provider: "google",
-          callbackURL,
-          disableRedirect: true,
-        }),
+        body: requestBody,
       });
 
+      // Fallback langsung ke backend jika proxy rewrite Vercel terkena rate limit 429 IP bersama
+      if (res.status === 429) {
+        try {
+          res = await fetch(`${API_BASE_URL.replace(/\/$/, "")}/api/auth/sign-in/social`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            credentials: "include",
+            body: requestBody,
+          });
+        } catch {
+          // Gunakan response awal jika diblokir ekstensi
+        }
+      }
+
       if (!res.ok) {
+        if (res.status === 429) {
+          throw new Error(
+            "Terlalu banyak klik login dalam beberapa detik. Tunggu 10 detik lalu coba lagi."
+          );
+        }
         throw new Error(`Gagal memulai login Google (${res.status}).`);
       }
 
@@ -247,13 +275,43 @@ export interface BackendBuyerProfile {
   onboarding_completed_at?: string | null;
   onboardingStatus?: string;
   onboarding_status?: string;
-  approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
-  approval_status?: "PENDING" | "APPROVED" | "REJECTED";
+  approvalStatus?: "UNSUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
+  approval_status?: "UNSUBMITTED" | "PENDING" | "APPROVED" | "REJECTED";
   approvalRejectReason?: string | null;
   approval_reject_reason?: string | null;
   approvalSubmittedAt?: string | null;
+  approval_submitted_at?: string | null;
   approvedAt?: string | null;
   image?: string | null;
+}
+
+export function flattenBuyerProfile(raw: unknown): BackendBuyerProfile {
+  if (!raw || typeof raw !== "object") return {};
+  const root = raw as Record<string, unknown>;
+  const d =
+    "data" in root && root.data && typeof root.data === "object"
+      ? (root.data as Record<string, unknown>)
+      : root;
+
+  const sources: Record<string, unknown>[] = [];
+  for (const nestedKey of ["user", "buyer", "profile", "buyerProfile", "buyer_profile"]) {
+    const sub = d[nestedKey];
+    if (sub && typeof sub === "object" && !Array.isArray(sub)) {
+      sources.push(sub as Record<string, unknown>);
+    }
+  }
+  sources.push(d);
+
+  const merged: Record<string, unknown> = {};
+  for (const src of sources) {
+    for (const [k, v] of Object.entries(src)) {
+      if (v === null || v === undefined) continue;
+      if (typeof v === "object") continue;
+      if (typeof v === "string" && v.trim() === "" && merged[k] !== undefined) continue;
+      merged[k] = v;
+    }
+  }
+  return merged as BackendBuyerProfile;
 }
 
 export function useBuyerProfileQuery(enabled = true) {
@@ -263,22 +321,25 @@ export function useBuyerProfileQuery(enabled = true) {
       const res = await apiFetch<StandardApiResponse<BackendBuyerProfile> | BackendBuyerProfile>(
         "/api/v1/buyer/me"
       );
-      if (res && typeof res === "object" && "data" in res && res.data) {
-        const d = res.data as Record<string, unknown>;
-        return {
-          ...(d.user && typeof d.user === "object" ? (d.user as Record<string, unknown>) : {}),
-          ...(d.buyer && typeof d.buyer === "object" ? (d.buyer as Record<string, unknown>) : {}),
-          ...(d.profile && typeof d.profile === "object"
-            ? (d.profile as Record<string, unknown>)
-            : {}),
-          ...d,
-        } as BackendBuyerProfile;
-      }
-      return res as BackendBuyerProfile;
+      return flattenBuyerProfile(res);
     },
     enabled,
     retry: false,
     staleTime: 1000 * 30,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const status = (data?.approvalStatus || data?.approval_status || "").toUpperCase();
+      const hasSubmitted = Boolean(
+        data?.idLine ||
+        data?.id_line ||
+        data?.lineId ||
+        data?.approvalSubmittedAt ||
+        data?.approval_submitted_at ||
+        data?.isOnboarded ||
+        data?.is_onboarded
+      );
+      return status === "PENDING" && hasSubmitted ? 15000 : false;
+    },
   });
 }
 
@@ -368,9 +429,9 @@ export function normalizeBackendBatch(raw: Record<string, unknown>): NormalizedB
       : null;
   const code = String(
     raw.batchCode ||
-      raw.batch_code ||
-      raw.code ||
-      (batchNumber !== null ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.id || "BATCH")
+    raw.batch_code ||
+    raw.code ||
+    (batchNumber !== null ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.id || "BATCH")
   );
   const priceStatusRaw = String(raw.price_status || raw.priceStatus || "AVAILABLE").toUpperCase();
   const priceStatus: "PENDING" | "AVAILABLE" = priceStatusRaw === "PENDING" ? "PENDING" : "AVAILABLE";
@@ -527,51 +588,51 @@ export function normalizeBackendOrder(raw: Record<string, unknown>): NormalizedO
   const batchNumber = batchObj.batchNumber ?? batchObj.batch_number ?? raw.batchNumber ?? raw.batch_number;
   const batchCode = String(
     raw.batchCode ||
-      raw.batch_code ||
-      batchObj.batchCode ||
-      batchObj.batch_code ||
-      batchObj.code ||
-      (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.id || "BATCH")
+    raw.batch_code ||
+    batchObj.batchCode ||
+    batchObj.batch_code ||
+    batchObj.code ||
+    (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.id || "BATCH")
   );
 
   const rawOrderStatus = String(raw.order_status || raw.orderStatus || "").toUpperCase();
   const rawTrackingStatus = String(
     trackingObj.trackingStatus ||
-      trackingObj.tracking_status ||
-      trackingObj.status ||
-      raw.tracking_status ||
-      raw.trackingStatus ||
-      batchObj.trackingStatus ||
-      batchObj.tracking_status ||
-      rawOrderStatus ||
-      (raw.invoice_status === "PAID" ? "DONE" : "") ||
-      raw.status ||
-      "PO"
+    trackingObj.tracking_status ||
+    trackingObj.status ||
+    raw.tracking_status ||
+    raw.trackingStatus ||
+    batchObj.trackingStatus ||
+    batchObj.tracking_status ||
+    rawOrderStatus ||
+    (raw.invoice_status === "PAID" ? "DONE" : "") ||
+    raw.status ||
+    "PO"
   );
 
   const rawPaymentStatus = String(
     invoiceObj.invoiceStatus ||
-      invoiceObj.invoice_status ||
-      invoiceObj.status ||
-      raw.invoice_status ||
-      raw.invoiceStatus ||
-      raw.paymentStatus ||
-      raw.payment_status ||
-      "UNPAID"
+    invoiceObj.invoice_status ||
+    invoiceObj.status ||
+    raw.invoice_status ||
+    raw.invoiceStatus ||
+    raw.paymentStatus ||
+    raw.payment_status ||
+    "UNPAID"
   );
 
   const totalAmount =
     Number(
       invoiceObj.total_amount ??
-        invoiceObj.totalAmount ??
-        invoiceObj.amount ??
-        raw.total_amount ??
-        raw.totalAmount ??
-        raw.totalPrice ??
-        raw.total_price ??
-        raw.hargaJualPerBuyer ??
-        raw.amount ??
-        0
+      invoiceObj.totalAmount ??
+      invoiceObj.amount ??
+      raw.total_amount ??
+      raw.totalAmount ??
+      raw.totalPrice ??
+      raw.total_price ??
+      raw.hargaJualPerBuyer ??
+      raw.amount ??
+      0
     ) || 0;
 
   const itemDescriptions = itemDetails
@@ -596,12 +657,12 @@ export function normalizeBackendOrder(raw: Record<string, unknown>): NormalizedO
 
   const updatedRaw = String(
     trackingObj.updated_at ||
-      trackingObj.updatedAt ||
-      raw.updated_at ||
-      raw.updatedAt ||
-      raw.created_at ||
-      raw.createdAt ||
-      ""
+    trackingObj.updatedAt ||
+    raw.updated_at ||
+    raw.updatedAt ||
+    raw.created_at ||
+    raw.createdAt ||
+    ""
   );
 
   const rawCheckoutLinks = (raw.checkout_links || trackingObj.checkout_links) as
@@ -612,21 +673,21 @@ export function normalizeBackendOrder(raw: Record<string, unknown>): NormalizedO
   const checkoutLinks: CheckoutLinksData | null =
     rawCheckoutLinks && typeof rawCheckoutLinks === "object"
       ? {
-          googleFormUrl: rawCheckoutLinks.google_form_url
-            ? String(rawCheckoutLinks.google_form_url)
-            : null,
-          shopeeCheckoutUrl: rawCheckoutLinks.shopee_checkout_url
-            ? String(rawCheckoutLinks.shopee_checkout_url)
-            : null,
-          checkoutStartDate: rawCheckoutLinks.checkout_start_date
-            ? String(rawCheckoutLinks.checkout_start_date)
-            : null,
-          checkoutEndDate: rawCheckoutLinks.checkout_end_date
-            ? String(rawCheckoutLinks.checkout_end_date)
-            : null,
-          googleFormOpen: Boolean(rawCheckoutLinks.google_form_open),
-          shopeeOpen: Boolean(rawCheckoutLinks.shopee_open),
-        }
+        googleFormUrl: rawCheckoutLinks.google_form_url
+          ? String(rawCheckoutLinks.google_form_url)
+          : null,
+        shopeeCheckoutUrl: rawCheckoutLinks.shopee_checkout_url
+          ? String(rawCheckoutLinks.shopee_checkout_url)
+          : null,
+        checkoutStartDate: rawCheckoutLinks.checkout_start_date
+          ? String(rawCheckoutLinks.checkout_start_date)
+          : null,
+        checkoutEndDate: rawCheckoutLinks.checkout_end_date
+          ? String(rawCheckoutLinks.checkout_end_date)
+          : null,
+        googleFormOpen: Boolean(rawCheckoutLinks.google_form_open),
+        shopeeOpen: Boolean(rawCheckoutLinks.shopee_open),
+      }
       : null;
 
   const isJpPendingPrice =
@@ -640,19 +701,19 @@ export function normalizeBackendOrder(raw: Record<string, unknown>): NormalizedO
     flag: meta.flag,
     item: String(
       itemDescriptions ||
-        raw.title ||
-        raw.description ||
-        batchObj.title ||
-        batchObj.description ||
-        `Pesanan Batch ${batchCode}`
+      raw.title ||
+      raw.description ||
+      batchObj.title ||
+      batchObj.description ||
+      `Pesanan Batch ${batchCode}`
     ),
     date: formatDateShort(
       String(
         raw.created_at ||
-          raw.createdAt ||
-          batchObj.batchDate ||
-          batchObj.batch_date ||
-          ""
+        raw.createdAt ||
+        batchObj.batchDate ||
+        batchObj.batch_date ||
+        ""
       )
     ),
     updatedAt: formatDateTimeWib(updatedRaw),
@@ -671,20 +732,20 @@ export function normalizeBackendOrder(raw: Record<string, unknown>): NormalizedO
     ),
     invoice: String(
       invoiceObj.invoiceNumber ||
-        invoiceObj.invoice_number ||
-        invoiceObj.id ||
-        raw.invoiceId ||
-        raw.invoice_id ||
-        "-"
+      invoiceObj.invoice_number ||
+      invoiceObj.id ||
+      raw.invoiceId ||
+      raw.invoice_id ||
+      "-"
     ),
     invoiceId: String(invoiceObj.id || raw.invoiceId || raw.invoice_id || ""),
     whName: String(
       raw.wh_name ||
-        trackingObj.wh_name ||
-        trackingObj.warehouseName ||
-        trackingObj.whName ||
-        batchObj.proxyCoName ||
-        `${meta.country} Warehouse`
+      trackingObj.wh_name ||
+      trackingObj.warehouseName ||
+      trackingObj.whName ||
+      batchObj.proxyCoName ||
+      `${meta.country} Warehouse`
     ),
     boxNo: String(raw.box_no || trackingObj.box_no || ""),
     notes: String(raw.notes || trackingObj.notes || ""),
@@ -791,9 +852,9 @@ export function normalizeBackendInvoiceToBill(raw: Record<string, unknown>): Bil
   const batchNumber = batchObj.batchNumber ?? batchObj.batch_number ?? raw.batchNumber ?? raw.batch_number;
   const batchCode = String(
     raw.batchCode ||
-      raw.batch_code ||
-      batchObj.code ||
-      (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : "BATCH")
+    raw.batch_code ||
+    batchObj.code ||
+    (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : "BATCH")
   );
 
   const available = raw.available !== undefined ? Boolean(raw.available) : true;
@@ -911,11 +972,11 @@ export interface NormalizedPaymentAttempt {
 function normalizePaymentAttempt(raw: Record<string, unknown>, idx: number): NormalizedPaymentAttempt {
   const s = String(
     raw.taxVerificationStatus ||
-      raw.tax_verification_status ||
-      raw.verificationStatus ||
-      raw.verification_status ||
-      raw.status ||
-      "PENDING"
+    raw.tax_verification_status ||
+    raw.verificationStatus ||
+    raw.verification_status ||
+    raw.status ||
+    "PENDING"
   ).toUpperCase();
   return {
     id: String(raw.id || `attempt-${idx}`),
@@ -1050,11 +1111,11 @@ export function normalizeBackendTax(raw: Record<string, unknown>): NormalizedTax
   const firstBreakdown = rawBreakdown[0];
   const countryCode = String(
     firstBreakdown?.country ||
-      raw.countryCode ||
-      raw.country_code ||
-      batchObj.countryCode ||
-      batchObj.country_code ||
-      "KR"
+    raw.countryCode ||
+    raw.country_code ||
+    batchObj.countryCode ||
+    batchObj.country_code ||
+    "KR"
   );
   const meta = getCountryMeta(countryCode);
   const batchNumber =
@@ -1065,9 +1126,9 @@ export function normalizeBackendTax(raw: Record<string, unknown>): NormalizedTax
     raw.batch_number;
   const batchCode = String(
     raw.batchCode ||
-      raw.batch_code ||
-      batchObj.code ||
-      (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.release_name || "TAX")
+    raw.batch_code ||
+    batchObj.code ||
+    (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : raw.release_name || "TAX")
   );
 
   const taxInvoiceTotal = Number(
@@ -1086,16 +1147,16 @@ export function normalizeBackendTax(raw: Record<string, unknown>): NormalizedTax
   const breakdownList =
     rawBreakdown.length > 0
       ? rawBreakdown.map((b) => {
-          const bMeta = getCountryMeta(String(b.country || countryCode));
-          const bNum = b.batch_number !== undefined ? `${bMeta.code}-${String(b.batch_number).padStart(3, "0")}` : batchCode;
-          return {
-            item: String(b.item_desc || b.description || `Batch ${bNum}`),
-            country: `${bMeta.country} (${bNum})`,
-            qty: Number(b.qty ?? 1),
-            rate: formatRupiah(Number(b.rate_tax ?? 0)),
-            subtotal: formatRupiah(Number(b.subtotal_tax ?? 0)),
-          };
-        })
+        const bMeta = getCountryMeta(String(b.country || countryCode));
+        const bNum = b.batch_number !== undefined ? `${bMeta.code}-${String(b.batch_number).padStart(3, "0")}` : batchCode;
+        return {
+          item: String(b.item_desc || b.description || `Batch ${bNum}`),
+          country: `${bMeta.country} (${bNum})`,
+          qty: Number(b.qty ?? 1),
+          rate: formatRupiah(Number(b.rate_tax ?? 0)),
+          subtotal: formatRupiah(Number(b.subtotal_tax ?? 0)),
+        };
+      })
       : [];
 
   const totalPc =
@@ -1317,9 +1378,9 @@ export function useBuyerHistoryPaymentsQuery(
         const batchNumber = batchObj.batchNumber ?? batchObj.batch_number;
         const batchCode = String(
           raw.batchCode ||
-            raw.batch_code ||
-            batchObj.code ||
-            (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : `PAY-${idx + 1}`)
+          raw.batch_code ||
+          batchObj.code ||
+          (batchNumber ? `${meta.code}-${String(batchNumber).padStart(3, "0")}` : `PAY-${idx + 1}`)
         );
         const rawStatus = String(
           raw.verification_status || raw.verificationStatus || raw.status || "APPROVED"
@@ -1353,6 +1414,27 @@ export function useBuyerHistoryPaymentsQuery(
 // 7. BUYER NOTIFICATIONS & PUBLIC CONTENT (/api/v1/buyer/notifications & /api/v1/content)
 // ============================================================================
 
+function resolveNotificationTargetPath(n: Record<string, unknown>, rawType: string): string {
+  const explicitLink = String(n.link || n.url || n.action_url || n.actionUrl || "").trim();
+  if (explicitLink.startsWith("/")) return explicitLink;
+  const t = rawType.toLowerCase();
+  const orderId = String(n.order_id || n.orderId || "").trim();
+  if (t.includes("tax")) return "/invoices";
+  if (t.includes("tracking") || t.includes("checkout") || t.includes("ship") || t.includes("arrived")) {
+    return "/tracking";
+  }
+  if (t.includes("payment") || t.includes("invoice") || t.includes("late") || t.includes("overdue") || t.includes("penalty")) {
+    return "/payments";
+  }
+  if (t.includes("order") || t.includes("batch")) {
+    return orderId ? `/orders/${orderId}` : "/orders";
+  }
+  if (t.includes("approv") || t.includes("account") || t.includes("buyer")) {
+    return "/profile";
+  }
+  return "/payments";
+}
+
 export function useBuyerNotificationsQuery(
   params?: { page?: number; limit?: number; is_read?: string },
   enabled = true
@@ -1366,14 +1448,18 @@ export function useBuyerNotificationsQuery(
       if (params?.is_read) search.set("is_read", params.is_read);
       const qs = search.toString();
       const res = await apiFetch<unknown>(`/api/v1/buyer/notifications${qs ? `?${qs}` : ""}`);
-      return extractList<Record<string, unknown>>(res, ["notifications"]).map((n, idx) => ({
-        id: String(n.id || `notif-${idx}`),
-        title: String(n.title || "Update Pesanan"),
-        detail: String(n.message || n.body || n.detail || ""),
-        time: formatDateTimeWib(String(n.createdAt || n.created_at || "")),
-        type: String(n.type || "invoice").toLowerCase(),
-        unread: !(n.isRead ?? n.is_read ?? false),
-      }));
+      return extractList<Record<string, unknown>>(res, ["notifications"]).map((n, idx) => {
+        const type = String(n.type || "invoice").toLowerCase();
+        return {
+          id: String(n.id || `notif-${idx}`),
+          title: String(n.title || "Update Pesanan"),
+          detail: String(n.message || n.body || n.detail || ""),
+          time: formatDateTimeWib(String(n.createdAt || n.created_at || "")),
+          type,
+          targetPath: resolveNotificationTargetPath(n, type),
+          unread: !(n.isRead ?? n.is_read ?? false),
+        };
+      });
     },
     enabled,
   });
@@ -1453,24 +1539,233 @@ export function useFaqQuery() {
 
 export interface CsContactData {
   csContact?: string;
+  displayText?: string;
   whatsapp?: string;
   email?: string;
   url?: string;
   phone?: string;
 }
 
+function normalizeCsContact(raw: unknown): CsContactData | null {
+  if (!raw) return null;
+  let data: unknown = raw;
+  if (typeof raw === "object" && "data" in (raw as Record<string, unknown>)) {
+    data = (raw as Record<string, unknown>).data;
+  }
+  if (!data) return null;
+
+  let rawStr = "";
+  let email: string | undefined;
+  let explicitUrl: string | undefined;
+  let whatsapp: string | undefined;
+  let phone: string | undefined;
+
+  if (typeof data === "string") {
+    rawStr = data.trim();
+  } else if (typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    rawStr = String(obj.csContact || obj.cs_contact || obj.contact || obj.value || "").trim();
+    if (typeof obj.email === "string" && obj.email.trim()) email = obj.email.trim();
+    if (typeof obj.url === "string" && obj.url.trim()) explicitUrl = obj.url.trim();
+    if (typeof obj.whatsapp === "string" && obj.whatsapp.trim()) whatsapp = obj.whatsapp.trim();
+    if (typeof obj.phone === "string" && obj.phone.trim()) phone = obj.phone.trim();
+  }
+
+  let resolvedUrl = explicitUrl;
+  let displayText: string | undefined;
+
+  if (rawStr) {
+    if (/^https?:\/\//i.test(rawStr)) {
+      resolvedUrl = resolvedUrl || rawStr;
+    } else if (/^wa\.me\//i.test(rawStr)) {
+      resolvedUrl = resolvedUrl || `https://${rawStr}`;
+    } else if (/^[\d+\-\s()]{8,}$/.test(rawStr)) {
+      const digits = rawStr.replace(/[^\d]/g, "");
+      const waDigits = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+      resolvedUrl = resolvedUrl || `https://wa.me/${waDigits}`;
+      whatsapp = whatsapp || rawStr;
+    } else {
+      displayText = rawStr;
+      const urlMatch = rawStr.match(/https?:\/\/\S+/i);
+      if (urlMatch && !resolvedUrl) {
+        resolvedUrl = urlMatch[0];
+      }
+    }
+  }
+
+  if (!resolvedUrl && (whatsapp || phone)) {
+    const digits = (whatsapp || phone || "").replace(/[^\d]/g, "");
+    if (digits) {
+      const waDigits = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+      resolvedUrl = `https://wa.me/${waDigits}`;
+    }
+  }
+
+  return {
+    csContact: rawStr || undefined,
+    displayText,
+    whatsapp,
+    email,
+    url: resolvedUrl,
+    phone,
+  };
+}
+
 export function useCsContactQuery() {
-  return useQuery({
+  return useQuery<CsContactData | null>({
     queryKey: buyerQueryKeys.csContact,
     queryFn: async () => {
-      const res = await apiFetch<StandardApiResponse<CsContactData> | CsContactData>(
-        "/api/v1/content/cs-contact"
-      );
-      if (res && typeof res === "object" && "data" in res && res.data) {
-        return res.data;
-      }
-      return (res as CsContactData) || null;
+      const res = await apiFetch<
+        StandardApiResponse<CsContactData | string> | CsContactData | string
+      >("/api/v1/content/cs-contact");
+      return normalizeCsContact(res);
     },
     staleTime: 1000 * 60 * 10,
+  });
+}
+
+// ============================================================================
+// 8. BUYER PO ALBUM / CO WEB (READ-ONLY) & WEB PUSH (/api/v1/buyer/po-albums & /push)
+// ============================================================================
+
+export interface NormalizedPoAlbum {
+  id: string;
+  batchCode: string;
+  orderType: "PO Album" | "CO Web";
+  albumName: string;
+  memberName: string;
+  qty: number;
+  unitPrice: string;
+  totalPrice: string;
+  dpAmount: string;
+  dpMethod: string;
+  dpPaid: boolean;
+  fpAmount: string;
+  fpMethod: string;
+  fpPaid: boolean;
+  coStatus: string;
+  trackingStatus: OrderStatus;
+  stageIndex: number;
+  notes: string;
+  updatedAt: string;
+}
+
+export function normalizeBackendPoAlbum(
+  raw: Record<string, unknown>,
+  idx: number
+): NormalizedPoAlbum {
+  const qty = Number(raw.qty ?? raw.quantity ?? raw.pcs ?? 1) || 1;
+  const unitPriceNum = Number(raw.unitPrice ?? raw.unit_price ?? raw.hargaSatuan ?? raw.price ?? 0) || 0;
+  const totalPriceNum =
+    Number(raw.totalPrice ?? raw.total_price ?? raw.totalHarga ?? raw.total ?? unitPriceNum * qty) ||
+    unitPriceNum * qty;
+
+  const dpNum = Number(raw.dpAmount ?? raw.dp_amount ?? 0) || 0;
+  const fpRaw = raw.fpAmount ?? raw.fp_amount;
+  const fpNum = fpRaw !== undefined && fpRaw !== null ? Number(fpRaw) : null;
+
+  const rawType = String(raw.orderType || raw.order_type || raw.type || "PO_ALBUM").toUpperCase();
+  const rawTrack = String(raw.trackingStatus || raw.tracking_status || "PO");
+
+  return {
+    id: String(raw.id || `po-album-${idx}`),
+    batchCode: String(raw.batchCode || raw.batch_code || raw.batchNumber || raw.batch || "-"),
+    orderType: rawType.includes("CO") ? "CO Web" : "PO Album",
+    albumName: String(
+      raw.albumName || raw.album_name || raw.itemName || raw.item_name || raw.title || "PO Album"
+    ),
+    memberName: String(raw.memberName || raw.member_name || raw.fixMember || raw.fix_member || ""),
+    qty,
+    unitPrice: formatRupiah(unitPriceNum),
+    totalPrice: formatRupiah(totalPriceNum),
+    dpAmount: dpNum > 0 ? formatRupiah(dpNum) : "-",
+    dpMethod: String(raw.dpMethod || raw.dp_method || "-"),
+    dpPaid: Boolean(raw.dpPaid ?? raw.dp_paid ?? raw.isDpPaid ?? false),
+    fpAmount: fpNum !== null && fpNum > 0 ? formatRupiah(fpNum) : "Menunggu info Admin",
+    fpMethod: String(raw.fpMethod || raw.fp_method || "-"),
+    fpPaid: Boolean(raw.fpPaid ?? raw.fp_paid ?? raw.isFpPaid ?? false),
+    coStatus: String(raw.coStatus || raw.co_status || raw.status || ""),
+    trackingStatus: mapTrackingOrOrderStatus(rawTrack),
+    stageIndex: mapTrackingStageIndex(rawTrack),
+    notes: String(raw.notes || raw.note || raw.catatan || ""),
+    updatedAt: formatDateTimeWib(String(raw.updatedAt || raw.updated_at || raw.createdAt || raw.created_at || "")),
+  };
+}
+
+export function useBuyerPoAlbumsQuery(
+  params?: { page?: number; limit?: number },
+  enabled = true
+) {
+  return useQuery<{ items: NormalizedPoAlbum[]; endpointUnavailable: boolean }>({
+    queryKey: buyerQueryKeys.poAlbums(params),
+    queryFn: async () => {
+      const search = new URLSearchParams();
+      if (params?.page) search.set("page", String(params.page));
+      if (params?.limit) search.set("limit", String(params.limit));
+      const qs = search.toString();
+      try {
+        const res = await apiFetch<unknown>(`/api/v1/buyer/po-albums${qs ? `?${qs}` : ""}`);
+        const items = extractList<Record<string, unknown>>(res, [
+          "poAlbums",
+          "po_albums",
+          "albums",
+        ]).map(normalizeBackendPoAlbum);
+        return { items, endpointUnavailable: false };
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 404 || err.status === 501)) {
+          return { items: [], endpointUnavailable: true };
+        }
+        throw err;
+      }
+    },
+    enabled,
+    retry: false,
+  });
+}
+
+export function useVapidPublicKeyQuery(enabled = true) {
+  return useQuery<string>({
+    queryKey: buyerQueryKeys.pushVapidKey,
+    queryFn: async () => {
+      const res = await apiFetch<
+        StandardApiResponse<{ vapid_public_key?: string; vapidPublicKey?: string }>
+      >("/api/v1/buyer/push/vapid-public-key");
+      return res?.data?.vapid_public_key || res?.data?.vapidPublicKey || "";
+    },
+    enabled,
+    retry: false,
+    staleTime: 1000 * 60 * 30,
+  });
+}
+
+export function useSubscribePushMutation() {
+  return useMutation({
+    mutationFn: async (payload: {
+      endpoint: string;
+      p256dh: string;
+      auth: string;
+      user_agent?: string;
+    }) => {
+      return apiFetch<StandardApiResponse>("/api/v1/buyer/push/subscribe", {
+        method: "POST",
+        body: JSON.stringify({
+          endpoint: payload.endpoint,
+          p256dh: payload.p256dh,
+          auth: payload.auth,
+          ...(payload.user_agent ? { user_agent: payload.user_agent } : {}),
+        }),
+      });
+    },
+  });
+}
+
+export function useUnsubscribePushMutation() {
+  return useMutation({
+    mutationFn: async (endpoint: string) => {
+      return apiFetch<StandardApiResponse>("/api/v1/buyer/push/subscribe", {
+        method: "DELETE",
+        body: JSON.stringify({ endpoint }),
+      });
+    },
   });
 }

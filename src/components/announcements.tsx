@@ -5,14 +5,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { StoryCarousel } from "@/components/story-carousel";
 import {
-  useBuyerBatchesQuery,
+  useBuyerOrdersQuery,
   useBuyerTrackingQuery,
   useCsContactQuery,
 } from "@/hooks/use-buyer-queries";
+import { formatDateShort } from "@/lib/api";
 import { canCheckout, periodOpen, validLink, type CheckoutConfig } from "@/lib/checkout";
 
 export function Announcements() {
-  const { data: openBatches = [] } = useBuyerBatchesQuery();
+  const { data: myOrders = [] } = useBuyerOrdersQuery();
   const { data: trackings = [] } = useBuyerTrackingQuery();
   const { data: csContact } = useCsContactQuery();
 
@@ -40,20 +41,29 @@ export function Announcements() {
   const formAvailable = active && config.formOpen && validLink(config.formUrl, "form");
   const checkoutAvailable = canCheckout(config, confirmed, now);
 
+  const myActiveOrders = myOrders.filter(
+    (o) => o.status !== "Completed" && o.status !== "Cancelled"
+  );
+  const myActiveBatchCodes = Array.from(new Set(myActiveOrders.map((o) => o.batch)));
+
   const activeBatchSummary =
-    openBatches.length > 0
-      ? `${openBatches.length} batch PO aktif tersedia (${openBatches
+    myActiveBatchCodes.length > 0
+      ? `Kamu memiliki ${myActiveBatchCodes.length} batch aktif (${myActiveBatchCodes
           .slice(0, 3)
-          .map((b) => b.code)
           .join(", ")})`
-      : "Pantau pembukaan batch PO terbaru dari Admin CECIZ GO";
+      : "Pesanan yang direkap Admin dari grup LINE akan tampil otomatis di akunmu";
+
+  const scheduleLabel =
+    liveLinks?.checkoutStartDate && liveLinks?.checkoutEndDate
+      ? `Periode CO: ${formatDateShort(liveLinks.checkoutStartDate)} – ${formatDateShort(liveLinks.checkoutEndDate)} WIB`
+      : "Status link dikelola oleh Admin CECIZ GO (WIB)";
 
   return (
     <section className="mt-7" aria-label="Pengumuman buyer">
       <div className="mb-4">
         <h2 className="font-display text-lg font-bold">CECIZ updates</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Pengumuman, status batch aktif & panduan checkout
+          Pengumuman, ringkasan batch kamu & panduan checkout
         </p>
       </div>
       <StoryCarousel
@@ -66,17 +76,18 @@ export function Announcements() {
               <p className="text-xs font-bold uppercase text-primary-deep">Before you checkout</p>
               <h3 className="mt-2 font-display text-xl font-bold">Isi detail barang dulu, baru CO ♡</h3>
               <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-                Pastikan kamu mengikuti batch yang dibuka Admin agar pesanan, invoice, dan resi
-                otomatis tercatat di akunmu.
+                Saat paketmu sudah berstatus Bisa di-CO, pastikan kamu mengisi Google Form detail
+                barang terlebih dahulu sebelum checkout melalui link Shopee resmi.
               </p>
             </div>
           </div>,
           <div className="flex min-h-56 h-56 items-center bg-cream px-5 pb-14 pt-4 sm:px-7" key="slide-2">
             <div>
-              <p className="text-xs font-bold uppercase text-cream-foreground">Live Batch Status</p>
+              <p className="text-xs font-bold uppercase text-cream-foreground">Your Batch Status</p>
               <h3 className="mt-2 font-display text-xl font-bold">{activeBatchSummary}</h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                {csContact?.csContact || "Jadwal pembukaan form & link CO mengikuti pengumuman resmi Admin."}
+                {csContact?.displayText ||
+                  "Jadwal pembukaan form & link CO mengikuti pengumuman resmi Admin."}
               </p>
             </div>
           </div>,
@@ -172,9 +183,7 @@ export function Announcements() {
               Checkout belum dibuka
             </Button>
           )}
-          <p className="mt-4 text-xs text-muted-foreground">
-            Status link dikelola oleh Admin CECIZ GO (WIB)
-          </p>
+          <p className="mt-4 text-xs text-muted-foreground">{scheduleLabel}</p>
         </article>
       </div>
     </section>

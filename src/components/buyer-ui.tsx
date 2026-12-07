@@ -4,6 +4,7 @@ import {
   Boxes,
   ChevronRight,
   CircleDollarSign,
+  Disc3,
   FileText,
   History,
   Home,
@@ -29,6 +30,7 @@ const nav = [
   { label: "Tagihan Tax", to: "/invoices", icon: FileText },
   { label: "Tracking", to: "/tracking", icon: Truck },
   { label: "Payments", to: "/payments", icon: WalletCards },
+  { label: "PO Album", to: "/po-album", icon: Disc3 },
   { label: "History", to: "/history", icon: History },
   { label: "Profile", to: "/profile", icon: UserRound },
 ] as const;
@@ -147,7 +149,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="mx-auto grid max-w-lg grid-cols-5">
           {nav
             .slice(0, 4)
-            .concat(nav.slice(6))
+            .concat(nav.slice(nav.length - 1))
             .map(({ label, to, icon: Icon }) => {
               const short = label === "My Orders" ? "Orders" : label === "Tagihan Tax" ? "Tax" : label;
               const active = to === "/" ? path === "/" || path === "/dashboard" : path.startsWith(to);

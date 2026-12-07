@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Boxes, ChevronDown, Receipt, WalletCards } from "lucide-react";
+import { useSearchParams } from "react-router";
+import { Boxes, ChevronDown, Receipt, WalletCards, X } from "lucide-react";
 import { AppShell, EmptyState, PageHeader, StatusBadge } from "@/components/buyer-ui";
 import { PayDialog } from "@/components/pay-dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   useBuyerHistoryPaymentsQuery,
@@ -157,7 +159,10 @@ function BillCard({
 }
 
 export function PaymentsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [submitted, setSubmitted] = useState<string[]>([]);
+  const batchFilter = searchParams.get("batch")?.trim() || "";
+  const normalizedBatchFilter = batchFilter.toLowerCase();
 
   const { data: apiInvoices = [], isLoading: isInvLoading } = useBuyerInvoicesQuery();
   const { data: apiTaxes = [], isLoading: isTaxLoading } = useBuyerTaxesQuery();
@@ -191,8 +196,26 @@ export function PaymentsPage() {
     })),
   ];
 
-  const unpaidBills = bills.filter((b) => b.status !== "Paid");
+  const visibleBills = normalizedBatchFilter
+    ? bills.filter(
+        (b) =>
+          b.batch.toLowerCase().includes(normalizedBatchFilter) ||
+          b.id.toLowerCase().includes(normalizedBatchFilter) ||
+          b.summary.toLowerCase().includes(normalizedBatchFilter)
+      )
+    : bills.filter((b) => b.status !== "Paid");
+
+  const visibleHistory = normalizedBatchFilter
+    ? paymentHistory.filter((p) => p.batch.toLowerCase().includes(normalizedBatchFilter))
+    : paymentHistory;
+
   const isBillsLoading = isInvLoading || isTaxLoading;
+
+  const clearBatchFilter = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("batch");
+    setSearchParams(next, { replace: true });
+  };
 
   return (
     <AppShell>
@@ -200,13 +223,30 @@ export function PaymentsPage() {
         title="Payments"
         description="Semua tagihan batch dan tax dari Admin dalam satu tempat, serta riwayat pembayaran yang telah diverifikasi."
       />
+      {batchFilter && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#CCDEF4] bg-[#EEF5FE] px-4 py-3 text-sm text-[#1E3B63]">
+          <span>
+            Menampilkan tagihan & riwayat terkait batch <strong>{batchFilter}</strong> (termasuk yang sudah lunas).
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={clearBatchFilter}
+            className="h-8 gap-1 text-xs font-bold text-[#3F6FB5] hover:bg-white/70"
+          >
+            <X className="size-3.5" />
+            Tampilkan Semua
+          </Button>
+        </div>
+      )}
       <Tabs defaultValue="bills" className="w-full">
         <TabsList className="mb-5 grid h-11 w-full grid-cols-2 sm:w-80">
           <TabsTrigger value="bills" className="font-bold cursor-pointer">
-            Bills ({unpaidBills.length})
+            Bills ({visibleBills.length})
           </TabsTrigger>
           <TabsTrigger value="history" className="font-bold cursor-pointer">
-            Payment history ({paymentHistory.length})
+            Payment history ({visibleHistory.length})
           </TabsTrigger>
         </TabsList>
 
@@ -220,12 +260,14 @@ export function PaymentsPage() {
                 />
               ))}
             </div>
-          ) : unpaidBills.length > 0 ? (
+          ) : visibleBills.length > 0 ? (
             <>
               <p className="min-h-6 text-sm text-muted-foreground">
-                {unpaidBills.length} tagihan aktif tercatat pada akun kamu.
+                {batchFilter
+                  ? `${visibleBills.length} tagihan ditemukan untuk batch ${batchFilter}.`
+                  : `${visibleBills.length} tagihan aktif tercatat pada akun kamu.`}
               </p>
-              {unpaidBills.map((bill) => (
+              {visibleBills.map((bill) => (
                 <BillCard
                   key={bill.id}
                   bill={bill}
@@ -236,8 +278,16 @@ export function PaymentsPage() {
             </>
           ) : (
             <EmptyState
-              title="Tidak ada tagihan yang belum dibayar"
-              description="Saat kamu membuat pesanan PO atau Admin menerbitkan invoice pajak, tagihan akan muncul di sini."
+              title={
+                batchFilter
+                  ? `Belum ada tagihan untuk batch ${batchFilter}`
+                  : "Tidak ada tagihan yang belum dibayar"
+              }
+              description={
+                batchFilter
+                  ? "Tagihan untuk batch ini belum diterbitkan atau coba tampilkan semua tagihan."
+                  : "Saat Admin menerbitkan invoice batch atau tagihan pajak untuk pesananmu, tagihan akan muncul di sini."
+              }
             />
           )}
         </TabsContent>
@@ -252,13 +302,13 @@ export function PaymentsPage() {
                 />
               ))}
             </div>
-          ) : paymentHistory.length > 0 ? (
+          ) : visibleHistory.length > 0 ? (
             <>
               <p className="min-h-6 text-sm text-muted-foreground">
                 Daftar seluruh pembayaran batch & tax yang sudah diverifikasi Admin.
               </p>
               <div className="space-y-3">
-                {paymentHistory.map((p) => (
+                {visibleHistory.map((p) => (
                   <article
                     className="flex items-center justify-between gap-3.5 rounded-xl border border-border bg-card p-4 shadow-card"
                     key={p.id}
