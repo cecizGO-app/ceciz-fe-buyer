@@ -141,16 +141,7 @@ export function useSignInGoogleMutation() {
       const callbackURL = `${window.location.origin}${
         targetPath.startsWith("/") ? targetPath : `/${targetPath}`
       }`;
-
-      const isLocalhost =
-        window.location.hostname === "localhost" ||
-        window.location.hostname === "127.0.0.1" ||
-        window.location.hostname === "[::1]";
-
-      if (isLocalhost) {
-        window.location.assign("/ceciz-go-login");
-        return { ok: true };
-      }
+      const errorCallbackURL = `${window.location.origin}/login?auth_error=google`;
 
       const data = await apiFetch<{ url?: string; data?: { url?: string } }>(
         "/api/auth/sign-in/social",
@@ -159,6 +150,7 @@ export function useSignInGoogleMutation() {
           body: JSON.stringify({
             provider: "google",
             callbackURL,
+            errorCallbackURL,
             disableRedirect: true,
           }),
         }
