@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import { Boxes, CalendarDays, Loader2, LockKeyhole, PlusCircle, ShoppingBag } from "lucide-react";
-import { ErrorState, StatusBadge } from "@/components/buyer-ui";
+import { Boxes, CalendarDays, Loader2, PlusCircle, ShoppingBag } from "lucide-react";
+import { StatusBadge } from "@/components/buyer-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,38 +12,25 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useBuyer } from "@/context/buyer-context";
-import { formatRupiah } from "@/lib/api";
 import {
-  useBuyerBatchDetailQuery,
   useBuyerBatchesQuery,
   useCreateBuyerOrderMutation,
   type NormalizedBatch,
 } from "@/hooks/use-buyer-queries";
 
 export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
-  const { profile, showToast } = useBuyer();
-  const {
-    data: batches = [],
-    isLoading,
-    error: batchesError,
-    refetch: refetchBatches,
-  } = useBuyerBatchesQuery();
+  const { showToast } = useBuyer();
+  const { data: batches = [], isLoading } = useBuyerBatchesQuery();
   const createOrderMutation = useCreateBuyerOrderMutation();
 
   const [selectedBatch, setSelectedBatch] = useState<NormalizedBatch | null>(null);
   const [itemQty, setItemQty] = useState<number>(1);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const { data: batchDetail, isLoading: isDetailLoading } = useBuyerBatchDetailQuery(
-    selectedBatch?.id,
-    Boolean(selectedBatch)
+  const openBatches = batches.filter(
+    (b) => !b.status || b.status === "OPEN" || b.status === "ACTIVE"
   );
-
-  const openBatches = batches.filter((b) => b.status === "OPEN");
   const displayBatches = compact ? openBatches.slice(0, 3) : openBatches;
-
-  const isApprovalBlocked = profile.approvalStatus !== "APPROVED";
-  const myItems = (batchDetail?.items || []).filter((i) => i.isMine);
 
   const handleOpenDialog = (batch: NormalizedBatch) => {
     setSelectedBatch(batch);
@@ -54,7 +40,7 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
 
   const handleConfirmOrder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedBatch || itemQty < 1 || isApprovalBlocked) return;
+    if (!selectedBatch || itemQty < 1) return;
     setSubmitError(null);
 
     try {
@@ -64,13 +50,13 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
       });
       setSelectedBatch(null);
       showToast(
-        `Pesanan untuk ${selectedBatch.code} berhasil dibuat/diperbarui! Cek menu My Orders & Payments.`
+        `Pesanan untuk ${selectedBatch.code} (${itemQty} item) berhasil dibuat! Cek menu My Orders & Payments.`
       );
     } catch (err) {
       setSubmitError(
         err instanceof Error
           ? err.message
-          : "Gagal membuat pesanan. Pastikan akun kamu sudah disetujui dan item sudah ditambahkan Admin."
+          : "Gagal membuat pesanan. Pastikan sesi Google kamu aktif."
       );
     }
   };
@@ -88,16 +74,7 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
         </div>
       </div>
 
-      {batchesError ? (
-        <ErrorState
-          message={
-            batchesError instanceof Error
-              ? batchesError.message
-              : "Gagal mengambil daftar batch terbuka."
-          }
-          onRetry={() => void refetchBatches()}
-        />
-      ) : isLoading ? (
+      {isLoading ? (
         <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, idx) => (
             <div
@@ -121,7 +98,7 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
                       {batch.code}
                     </span>
                   </div>
-                  <StatusBadge status={batch.priceStatus === "PENDING" ? "Price Pending" : "Open"} />
+                  <StatusBadge status="Open" />
                 </div>
                 <h3 className="mt-2.5 line-clamp-1 font-display text-base font-bold text-[#1E3A66]">
                   {batch.title}
@@ -141,27 +118,18 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
                     </p>
                   </div>
                   <div>
-                    <p className="text-[#5B6B85]">Status Harga</p>
-                    <p className="mt-0.5 font-bold text-[#1E3A66]">
-                      {batch.priceStatus === "PENDING"
-                        ? batch.priceLabel || "Menunggu harga Admin"
-                        : "Harga Tersedia"}
-                    </p>
+                    <p className="text-[#5B6B85]">Fee GO / Jasa</p>
+                    <p className="mt-0.5 font-bold text-[#1E3A66]">{batch.feeGo}</p>
                   </div>
                 </div>
 
                 <Button
                   size="sm"
-                  disabled={!batch.canOrder}
                   onClick={() => handleOpenDialog(batch)}
-                  className="w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer disabled:opacity-50"
+                  className="w-full bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
                 >
-                  {isApprovalBlocked ? (
-                    <LockKeyhole className="size-4" />
-                  ) : (
-                    <PlusCircle className="size-4" />
-                  )}
-                  <span>{batch.canOrder ? "Lihat & Ikut PO Batch Ini" : "Batch Ditutup"}</span>
+                  <PlusCircle className="size-4" />
+                  <span>Ikut PO Batch Ini</span>
                 </Button>
               </div>
             </article>
@@ -189,7 +157,7 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
         }}
       >
         {selectedBatch && (
-          <DialogContent className="max-w-md rounded-2xl border border-[#CCDEF4] bg-white p-6 shadow-[0_12px_40px_rgba(41,69,106,0.18)] max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-w-md rounded-2xl border border-[#CCDEF4] bg-white p-6 shadow-[0_12px_40px_rgba(41,69,106,0.18)]">
             <DialogHeader>
               <div className="flex items-center gap-2">
                 <span className="grid size-9 place-items-center rounded-xl bg-[#E2ECF9] text-[#1E3A66]">
@@ -197,7 +165,7 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
                 </span>
                 <div>
                   <DialogTitle className="text-lg font-bold text-[#1E3A66]">
-                    Batch {selectedBatch.code}
+                    Pesan di Batch {selectedBatch.code}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-[#5B6B85]">
                     {selectedBatch.flag} {selectedBatch.country} · {selectedBatch.title}
@@ -213,93 +181,42 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
                   <strong className="text-[#1E3A66]">{selectedBatch.code}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#5B6B85]">Tanggal Batch</span>
-                  <strong className="text-[#1E3A66]">{selectedBatch.batchDate}</strong>
+                  <span className="text-[#5B6B85]">Fee GO</span>
+                  <strong className="text-[#1E3A66]">{selectedBatch.feeGo}</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#5B6B85]">Status Harga</span>
-                  <strong className="text-[#1E3A66]">
-                    {(batchDetail?.priceStatus || selectedBatch.priceStatus) === "PENDING"
-                      ? "Belum tersedia (JP)"
-                      : "Tersedia"}
-                  </strong>
+                  <span className="text-[#5B6B85]">Estimasi Shipping</span>
+                  <strong className="text-[#1E3A66]">{selectedBatch.shippingFee}</strong>
                 </div>
-              </div>
-
-              {/* Buyer-owned items only (never expose other buyers' names) */}
-              <div className="rounded-xl border border-[#E3EAF4] bg-white p-3.5 text-xs space-y-2">
-                <p className="font-bold text-[#1E3A66]">Item Kamu di Batch Ini</p>
-                {isDetailLoading ? (
-                  <p className="text-[#5B6B85]">Memuat detail item dari server...</p>
-                ) : myItems.length > 0 ? (
-                  <ul className="space-y-2">
-                    {myItems.map((it) => {
-                      const unitPrice = it.hargaJualPerBuyer ?? it.hargaPerBuyer;
-                      return (
-                        <li
-                          key={it.id}
-                          className="flex items-center justify-between gap-2 border-b border-[#E3EAF4] pb-1.5 last:border-0 last:pb-0"
-                        >
-                          <span className="font-medium text-[#1E3A66]">
-                            {it.description} ({it.pcs} pcs)
-                          </span>
-                          <strong className="text-[#1E3A66]">
-                            {unitPrice !== null ? formatRupiah(unitPrice) : "Menunggu harga"}
-                          </strong>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <p className="text-[#5B6B85] leading-relaxed">
-                    Belum ada item atas nama akunmu di batch ini. Hubungi Admin agar item pesananmu
-                    dimasukkan ke batch sebelum membuat order.
-                  </p>
+                {selectedBatch.rateHarian !== null && selectedBatch.rateHarian > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-[#5B6B85]">Rate Harian</span>
+                    <strong className="text-[#1E3A66]">Rp {selectedBatch.rateHarian.toLocaleString("id-ID")}</strong>
+                  </div>
                 )}
               </div>
 
-              {isApprovalBlocked ? (
-                <div className="rounded-lg border border-[#F6D28A] bg-[#FFF2D6] p-3 text-xs text-[#7A4F00]">
-                  <p className="font-bold">
-                    {profile.approvalStatus === "REJECTED"
-                      ? "Akun ditolak oleh Admin"
-                      : "Menunggu persetujuan Admin"}
-                  </p>
-                  <p className="mt-1">
-                    {profile.approvalStatus === "REJECTED"
-                      ? "Perbarui ID LINE dan Group LINE di Profile untuk mengajukan ulang sebelum dapat membuat order."
-                      : "Akun kamu harus berstatus Approved sebelum dapat membuat pesanan."}
-                  </p>
-                  <Link to="/profile" className="mt-2 inline-block font-bold underline">
-                    Buka Halaman Profile
-                  </Link>
-                </div>
-              ) : (
-                <div>
-                  <Label htmlFor="item-qty" className="text-xs font-bold text-[#1E3A66]">
-                    Konfirmasi Jumlah Item
-                  </Label>
-                  <Input
-                    id="item-qty"
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={itemQty}
-                    onChange={(e) => setItemQty(Math.max(1, Number(e.target.value) || 1))}
-                    className="mt-1.5 h-11 border-[#CCDEF4] rounded-xl text-[#1E3A66]"
-                  />
-                  <p className="mt-1.5 text-[11px] text-[#5B6B85]">
-                    Nominal dan jumlah final pada invoice mengikuti item yang tercatat di sistem
-                    Admin untuk akun kamu.
-                  </p>
-                </div>
-              )}
+              <div>
+                <Label htmlFor="item-qty" className="text-xs font-bold text-[#1E3A66]">
+                  Jumlah Item (Qty)
+                </Label>
+                <Input
+                  id="item-qty"
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={itemQty}
+                  onChange={(e) => setItemQty(Math.max(1, Number(e.target.value) || 1))}
+                  className="mt-1.5 h-11 border-[#CCDEF4] rounded-xl text-[#1E3A66]"
+                />
+                <p className="mt-1.5 text-[11px] text-[#5B6B85]">
+                  Setelah pesanan dibuat, invoice tagihan otomatis masuk ke menu Payments dan
+                  tercatat di sistem Admin.
+                </p>
+              </div>
 
               {submitError && (
-                <p
-                  role="alert"
-                  className="rounded-lg border border-[#F6B8B8] bg-[#FDE3E3] px-3 py-2 text-xs font-medium text-[#9B2C2C]"
-                >
+                <p className="rounded-lg border border-[#F6B8B8] bg-[#FDE3E3] px-3 py-2 text-xs font-medium text-[#9B2C2C]">
                   {submitError}
                 </p>
               )}
@@ -311,18 +228,16 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
                   onClick={() => setSelectedBatch(null)}
                   className="flex-1 font-bold cursor-pointer"
                 >
-                  Tutup
+                  Batal
                 </Button>
-                {!isApprovalBlocked && (
-                  <Button
-                    type="submit"
-                    disabled={createOrderMutation.isPending || itemQty < 1}
-                    className="flex-1 bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
-                  >
-                    {createOrderMutation.isPending && <Loader2 className="size-4 animate-spin" />}
-                    <span>Konfirmasi Pesanan</span>
-                  </Button>
-                )}
+                <Button
+                  type="submit"
+                  disabled={createOrderMutation.isPending || itemQty < 1}
+                  className="flex-1 bg-[#3F6FB5] hover:bg-[#2F5C9E] text-white font-bold cursor-pointer"
+                >
+                  {createOrderMutation.isPending && <Loader2 className="size-4 animate-spin" />}
+                  <span>Konfirmasi Pesanan</span>
+                </Button>
               </div>
             </form>
           </DialogContent>
@@ -333,3 +248,4 @@ export function OpenBatchesSection({ compact = false }: { compact?: boolean }) {
 }
 
 export default OpenBatchesSection;
+

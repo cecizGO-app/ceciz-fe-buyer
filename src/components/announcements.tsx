@@ -4,38 +4,26 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { StoryCarousel } from "@/components/story-carousel";
-import {
-  useBuyerBatchesQuery,
-  useBuyerTrackingQuery,
-  useCsContactQuery,
-} from "@/hooks/use-buyer-queries";
-import { getTodayWibDateString } from "@/lib/api";
-import {
-  canCheckoutWithLinks,
-  isCheckoutPeriodOpen,
-  isSafeHttpsUrl,
-} from "@/lib/checkout";
+import { useBuyerBatchesQuery, useCsContactQuery } from "@/hooks/use-buyer-queries";
+import { canCheckout, initialCheckout, periodOpen, validLink } from "@/lib/checkout";
 
 export function Announcements() {
+  const config = initialCheckout;
   const { data: openBatches = [] } = useBuyerBatchesQuery();
-  const { data: trackings = [] } = useBuyerTrackingQuery();
   const { data: csContact } = useCsContactQuery();
 
   const [openedForm, setOpenedForm] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const nowDateStr = getTodayWibDateString();
+  const now = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
-  // Checkout links are provided by backend when any shipment reaches BISA_DI_CO
-  const checkoutLinks = trackings.find((t) => t.checkoutLinks)?.checkoutLinks ?? null;
-
-  const periodActive = isCheckoutPeriodOpen(checkoutLinks, nowDateStr);
-  const formAvailable = Boolean(
-    checkoutLinks &&
-      periodActive &&
-      checkoutLinks.google_form_open &&
-      isSafeHttpsUrl(checkoutLinks.google_form_url)
-  );
-  const checkoutAvailable = canCheckoutWithLinks(checkoutLinks, confirmed, nowDateStr);
+  const active = periodOpen(config, now);
+  const formAvailable = active && config.formOpen && validLink(config.formUrl, "form");
+  const checkoutAvailable = canCheckout(config, confirmed, now);
 
   const activeBatchSummary =
     openBatches.length > 0
@@ -104,21 +92,15 @@ export function Announcements() {
             Catat barang yang akan kamu CO supaya admin bisa mencocokkan pesananmu.
           </p>
           <p className="my-3 text-xs font-semibold text-muted-foreground">
-            {!checkoutLinks
-              ? "Tersedia saat ada paket berstatus Bisa di CO"
-              : !periodActive || !checkoutLinks.google_form_open
-                ? "Periode form ditutup oleh Admin"
-                : !isSafeHttpsUrl(checkoutLinks.google_form_url)
-                  ? "Menunggu link form valid dari Admin"
-                  : "Form dibuka"}
+            {!active || !config.formOpen
+              ? "Periode ditutup"
+              : !config.formUrl
+                ? "Menunggu link form periode aktif dari admin"
+                : "Form dibuka"}
           </p>
-          {formAvailable && checkoutLinks?.google_form_url ? (
+          {formAvailable ? (
             <Button asChild className="w-full" onClick={() => setOpenedForm(true)}>
-              <a
-                href={checkoutLinks.google_form_url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <a href={config.formUrl} target="_blank" rel="noopener noreferrer">
                 Isi Google Form
                 <ExternalLink className="size-4" />
               </a>
@@ -154,23 +136,17 @@ export function Announcements() {
             Lanjutkan checkout pelunasan pengiriman lokal melalui link Shopee resmi dari admin.
           </p>
           <p className="my-3 text-xs font-semibold text-muted-foreground">
-            {!checkoutLinks
-              ? "Tersedia saat ada paket berstatus Bisa di CO"
-              : !periodActive || !checkoutLinks.shopee_open
-                ? "Periode checkout ditutup oleh Admin"
-                : !isSafeHttpsUrl(checkoutLinks.shopee_checkout_url)
-                  ? "Menunggu link Shopee valid dari Admin"
-                  : !confirmed
-                    ? "Dibuka setelah form detail dikonfirmasi"
-                    : "Siap checkout"}
+            {!active || !config.shopeeOpen
+              ? "Periode ditutup"
+              : !config.shopeeUrl
+                ? "Menunggu link dari admin"
+                : !confirmed
+                  ? "Dibuka setelah form detail dikonfirmasi"
+                  : "Siap checkout"}
           </p>
-          {checkoutAvailable && checkoutLinks?.shopee_checkout_url ? (
+          {checkoutAvailable ? (
             <Button asChild className="w-full">
-              <a
-                href={checkoutLinks.shopee_checkout_url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <a href={config.shopeeUrl} target="_blank" rel="noopener noreferrer">
                 Checkout Shopee
                 <ExternalLink className="size-4" />
               </a>

@@ -1,38 +1,103 @@
 import path from "path";
+import type { IncomingMessage, ServerResponse } from "http";
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
 
-// https://vite.dev/config/
-export default defineConfig(({ mode }) => {
-	const env = loadEnv(mode, process.cwd(), "");
-	const backendTarget = (
-		env.VITE_API_BASE_URL ||
-		env.VITE_AUTH_URL ||
-		"http://localhost:3005"
-	).replace(/\/$/, "");
-	const isHttpsTarget = backendTarget.startsWith("https://");
+function handleGoogleLoginRedirect(
+	req: IncomingMessage,
+	res: ServerResponse,
+	next: () => void
+) {
+	if (!req.url || !req.url.startsWith("/ceciz-go-login")) {
+		next();
+		return;
+	}
 
-	const apiProxy = {
-		"/api": {
-			target: backendTarget,
-			changeOrigin: true,
-			secure: isHttpsTarget,
+	const callbackURL = "http://localhost:5173/?auth_callback=google";
+
+	fetch("https://ceciz-backend.vercel.app/api/auth/sign-in/social", {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			Accept: "application/json",
+			Origin: "http://localhost:5173",
 		},
-	};
+		body: JSON.stringify({
+			provider: "google",
+			callbackURL,
+			disableRedirect: true,
+		}),
+	})
+		.then(async (r) => {
+			const data = (await r.json()) as {
+				url?: string;
+				data?: { url?: string };
+			};
+			const redirectUrl = data?.url || data?.data?.url;
+			if (!redirectUrl) {
+				res.statusCode = 302;
+				res.setHeader("Location", "/onboarding");
+				res.end();
+				return;
+			}
+			const urlObj = new URL(redirectUrl);
+			urlObj.searchParams.set("prompt", "select_account");
+			res.statusCode = 302;
+			res.setHeader("Location", urlObj.toString());
+			res.end();
+		})
+		.catch(() => {
+			res.statusCode = 302;
+			res.setHeader("Location", "/onboarding");
+			res.end();
+		});
+}
 
+function cecizOAuthPlugin(): Plugin {
 	return {
-		plugins: [react(), tailwindcss()],
-		resolve: {
-			alias: {
-				"@": path.resolve(import.meta.dirname, "./src"),
-			},
+		name: "ceciz-oauth-redirect",
+		configureServer(server) {
+			server.middlewares.use(handleGoogleLoginRedirect);
 		},
-		server: {
-			proxy: apiProxy,
-		},
-		preview: {
-			proxy: apiProxy,
+		configurePreviewServer(server) {
+			server.middlewares.use(handleGoogleLoginRedirect);
 		},
 	};
+}
+
+const apiProxy = {
+	"/ceciz-go-post": {
+		target: "https://ceciz-backend.vercel.app",
+		changeOrigin: true,
+		secure: true,
+		rewrite: () => "/api/auth/sign-in/social",
+		headers: {
+			Origin: "http://localhost:5173",
+		},
+	},
+	"/api": {
+		target: "https://ceciz-backend.vercel.app",
+		changeOrigin: true,
+		secure: true,
+		headers: {
+			Origin: "http://localhost:5173",
+		},
+	},
+};
+
+// https://vite.dev/config/
+export default defineConfig({
+	plugins: [cecizOAuthPlugin(), react(), tailwindcss()],
+	resolve: {
+		alias: {
+			"@": path.resolve(import.meta.dirname, "./src"),
+		},
+	},
+	server: {
+		proxy: apiProxy,
+	},
+	preview: {
+		proxy: apiProxy,
+	},
 });

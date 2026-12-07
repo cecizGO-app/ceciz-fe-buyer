@@ -7,13 +7,7 @@ import {
   PackageCheck,
   Truck,
 } from "lucide-react";
-import {
-  AppShell,
-  EmptyState,
-  ErrorState,
-  PageHeader,
-  StatusBadge,
-} from "@/components/buyer-ui";
+import { AppShell, EmptyState, PageHeader, StatusBadge } from "@/components/buyer-ui";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,110 +24,31 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  mergeOrderWithTracking,
   useBuyerHistoryBatchesQuery,
   useBuyerOrdersQuery,
-  useBuyerTrackingQuery,
+  type NormalizedOrder,
 } from "@/hooks/use-buyer-queries";
-import type { OrderStatus } from "@/types";
-
-interface HistoryDisplayItem {
-  id: string;
-  batchId: string;
-  batch: string;
-  country: string;
-  flag: string;
-  item: string;
-  quantity: number | null;
-  date: string;
-  total: string;
-  invoice: string;
-  invoiceStatusLabel: string;
-  trackingStatusLabel: OrderStatus;
-  isFullyDone: boolean;
-  whName: string;
-  resi: string[];
-}
 
 export function HistoryPage() {
   const [period, setPeriod] = useState("all");
   const [country, setCountry] = useState("all");
-  const [selectedOrder, setSelectedOrder] = useState<HistoryDisplayItem | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<NormalizedOrder | null>(null);
 
-  const {
-    data: historyBatches = [],
-    isLoading: isHistLoading,
-    isError: isHistError,
-    error: histError,
-    refetch: refetchHist,
-  } = useBuyerHistoryBatchesQuery();
+  const { data: historyBatches = [], isLoading: isHistLoading } = useBuyerHistoryBatchesQuery();
   const { data: allOrders = [], isLoading: isOrdersLoading } = useBuyerOrdersQuery();
-  const { data: trackingList = [] } = useBuyerTrackingQuery();
 
   const completedOrders = useMemo(() => {
-    const trackingByBatch = new Map(trackingList.map((t) => [t.batchId, t]));
-    const ordersByBatch = new Map(
-      allOrders.map((o) => [o.batchId, mergeOrderWithTracking(o, trackingByBatch)])
-    );
-
-    const map = new Map<string, HistoryDisplayItem>();
-
-    for (const h of historyBatches) {
-      const matchedOrder = ordersByBatch.get(h.batchId);
-      const matchedTracking = trackingByBatch.get(h.batchId);
-      const effectiveTrackingStatus: OrderStatus =
-        matchedOrder?.status ||
-        matchedTracking?.status ||
-        (h.batchStatus.toUpperCase() === "ARCHIVED" ? "Completed" : "Ordered");
-      const isFullyDone =
-        effectiveTrackingStatus === "Completed" ||
-        h.batchStatus.toUpperCase() === "ARCHIVED";
-
-      map.set(h.batchId || h.id, {
-        id: h.id,
-        batchId: h.batchId,
-        batch: h.batch,
-        country: h.country,
-        flag: h.flag,
-        item: matchedOrder?.item || h.title,
-        quantity: matchedOrder?.quantity ?? null,
-        date: h.date,
-        total: h.total,
-        invoice: matchedOrder?.invoice !== "-" && matchedOrder?.invoice ? matchedOrder.invoice : h.invoiceCode,
-        invoiceStatusLabel: h.invoiceStatus.toUpperCase() === "PAID" ? "Paid" : h.invoiceStatus,
-        trackingStatusLabel: effectiveTrackingStatus,
-        isFullyDone,
-        whName: matchedOrder?.whName || matchedTracking?.whName || "-",
-        resi: matchedOrder?.resi?.length ? matchedOrder.resi : matchedTracking?.resi || [],
-      });
+    const map = new Map<string, NormalizedOrder>();
+    for (const item of historyBatches) {
+      map.set(item.id, item);
     }
-
-    for (const rawOrder of allOrders) {
-      const o = mergeOrderWithTracking(rawOrder, trackingByBatch);
-      const key = o.batchId || o.id;
-      if (o.status === "Completed" && !map.has(key)) {
-        map.set(key, {
-          id: o.id,
-          batchId: o.batchId,
-          batch: o.batch,
-          country: o.country,
-          flag: o.flag,
-          item: o.item,
-          quantity: o.quantity,
-          date: o.date,
-          total: o.total,
-          invoice: o.invoice,
-          invoiceStatusLabel: o.payment,
-          trackingStatusLabel: o.status,
-          isFullyDone: true,
-          whName: o.whName,
-          resi: o.resi,
-        });
+    for (const item of allOrders) {
+      if (item.status === "Completed" && !map.has(item.id)) {
+        map.set(item.id, item);
       }
     }
-
     return Array.from(map.values());
-  }, [historyBatches, allOrders, trackingList]);
+  }, [historyBatches, allOrders]);
 
   const availablePeriods = useMemo(() => {
     const set = new Set<string>();
@@ -156,7 +71,7 @@ export function HistoryPage() {
     <AppShell>
       <PageHeader
         title="Order History"
-        description="Arsip invoice lunas dan pesanan group order kamu di CECIZ GO."
+        description="Arsip pesanan dan batch group order kamu yang telah selesai dan ditutup oleh Admin."
       />
 
       {/* Filter Controls: Country & Period */}
@@ -210,12 +125,7 @@ export function HistoryPage() {
         )}
       </div>
 
-      {isHistError ? (
-        <ErrorState
-          message={histError instanceof Error ? histError.message : undefined}
-          onRetry={() => void refetchHist()}
-        />
-      ) : isLoading ? (
+      {isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 2 }).map((_, idx) => (
             <div
@@ -246,10 +156,7 @@ export function HistoryPage() {
                     {o.item}
                   </p>
                   <p className="mt-1.5 text-xs text-muted-foreground">
-                    {o.date}
-                    {o.quantity !== null
-                      ? ` · ${o.quantity} item${o.quantity > 1 ? "s" : ""}`
-                      : ""}
+                    {o.date} · {o.quantity} item{o.quantity > 1 ? "s" : ""}
                   </p>
                 </div>
               </div>
@@ -262,8 +169,8 @@ export function HistoryPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <StatusBadge status={o.trackingStatusLabel} />
-                  <StatusBadge status={o.invoiceStatusLabel} />
+                  <StatusBadge status="Completed" />
+                  <StatusBadge status="Paid" />
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-[#3F6FB5] ml-1">
                     Detail{" "}
                     <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
@@ -276,7 +183,7 @@ export function HistoryPage() {
       ) : (
         <EmptyState
           title="Belum ada riwayat pesanan selesai"
-          description="Batch yang invoice-nya sudah lunas atau berstatus selesai dari Admin akan tersimpan di halaman ini."
+          description="Batch dan pesanan yang telah berstatus selesai dari Admin akan tersimpan di halaman ini."
         />
       )}
 
@@ -298,27 +205,24 @@ export function HistoryPage() {
                   </div>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <StatusBadge status={selectedOrder.trackingStatusLabel} />
-                  <StatusBadge status={selectedOrder.invoiceStatusLabel} />
+                  <StatusBadge status="Completed" />
+                  <StatusBadge status="Paid" />
                 </div>
               </div>
               <DialogDescription className="text-xs text-muted-foreground mt-1">
-                ID Referensi: {selectedOrder.id}
+                ID Pesanan: {selectedOrder.id} · Diselesaikan
               </DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4 pt-1">
               <div className="rounded-xl bg-muted/50 p-4 border border-border">
-                <p className="text-xs font-semibold text-muted-foreground">Item / Batch</p>
+                <p className="text-xs font-semibold text-muted-foreground">Item Dipesan</p>
                 <p className="mt-1 font-bold text-foreground text-sm sm:text-base leading-snug">
                   {selectedOrder.item}
                 </p>
                 <div className="mt-2.5 flex items-center justify-between text-xs text-muted-foreground border-t border-border/60 pt-2">
                   <span>
-                    Jumlah:{" "}
-                    <strong>
-                      {selectedOrder.quantity !== null ? `${selectedOrder.quantity} item` : "-"}
-                    </strong>
+                    Jumlah: <strong>{selectedOrder.quantity} item</strong>
                   </span>
                   <span>
                     Invoice: <strong>{selectedOrder.invoice}</strong>
@@ -329,7 +233,7 @@ export function HistoryPage() {
               <dl className="space-y-2.5 text-xs sm:text-sm">
                 <div className="flex justify-between py-1">
                   <dt className="text-muted-foreground flex items-center gap-1.5">
-                    <CalendarRange className="size-3.5 text-[#3F6FB5]" /> Tanggal Batch
+                    <CalendarRange className="size-3.5 text-[#3F6FB5]" /> Tanggal Order
                   </dt>
                   <dd className="font-semibold text-foreground">{selectedOrder.date}</dd>
                 </div>
@@ -344,22 +248,20 @@ export function HistoryPage() {
                     <PackageCheck className="size-3.5 text-[#3F6FB5]" /> Nomor Resi
                   </dt>
                   <dd className="font-mono font-bold text-foreground">
-                    {selectedOrder.resi.join(", ") || "-"}
+                    {selectedOrder.resi?.join(", ") || "-"}
                   </dd>
                 </div>
               </dl>
 
-              {selectedOrder.isFullyDone && (
-                <div className="rounded-xl border border-[#B7E4CD] bg-[#DDF4E8]/60 p-3.5 flex items-center gap-3">
-                  <CheckCircle2 className="size-5 shrink-0 text-[#1E6B4A]" />
-                  <div className="text-xs">
-                    <p className="font-bold text-[#1E6B4A]">Paket Telah Tiba & Selesai</p>
-                    <p className="text-[#1E6B4A]/80 mt-0.5">
-                      Group order ini telah ditutup dan pengiriman selesai dengan sukses.
-                    </p>
-                  </div>
+              <div className="rounded-xl border border-[#B7E4CD] bg-[#DDF4E8]/60 p-3.5 flex items-center gap-3">
+                <CheckCircle2 className="size-5 shrink-0 text-[#1E6B4A]" />
+                <div className="text-xs">
+                  <p className="font-bold text-[#1E6B4A]">Paket Telah Tiba & Selesai</p>
+                  <p className="text-[#1E6B4A]/80 mt-0.5">
+                    Group order ini telah ditutup dan pengiriman selesai dengan sukses.
+                  </p>
                 </div>
-              )}
+              </div>
 
               <div className="rounded-xl border border-border p-4 bg-card">
                 <div className="flex justify-between items-center">

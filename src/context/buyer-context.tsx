@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { INITIAL_BUYER_PROFILE } from "@/data/demo-data";
 import {
   buyerQueryKeys,
   useAuthSessionQuery,
@@ -7,58 +8,87 @@ import {
   useCompleteOnboardingMutation,
   useSignOutMutation,
   useUpdateBuyerProfileMutation,
-  type UpdateBuyerProfilePayload,
 } from "@/hooks/use-buyer-queries";
-import { ApiError } from "@/lib/api";
-import type { BuyerProfile, LineGroupType } from "@/types";
+import type {
+  BuyerProfile,
+  Order,
+  TaxBill,
+  PaymentRecord,
+  ShipmentTracking,
+} from "@/types";
 
-const EMPTY_PROFILE: BuyerProfile = {
-  id: "",
-  name: "",
-  email: "",
-  phone: "",
-  lineId: "",
-  lineGroup: null,
-  selectedGo: "",
-  address: "",
-  image: "",
-  role: "BUYER",
-  isOnboarded: false,
-  approvalStatus: "PENDING",
-  approvalRejectReason: null,
-  approvalSubmittedAt: null,
-  approvedAt: null,
-  createdAt: null,
-};
+const LEGACY_FAKE_STRINGS = new Set([
+  "naya.demo@gmail.com",
+  "Naya Azzahra",
+  "Naya A.",
+  "0812-3456-7890",
+  "naya_kpop",
+]);
 
-function clearLegacyBuyerStorage() {
+const PROFILES_BY_EMAIL_KEY = "ceciz_profiles_by_email";
+const SAVED_ONBOARDING_KEY = "ceciz_saved_onboarding";
+
+function cleanLegacyValue(val?: string | null): string {
+  if (!val) return "";
+  return LEGACY_FAKE_STRINGS.has(val.trim()) ? "" : val;
+}
+
+function sanitizeStoredProfile(raw: Partial<BuyerProfile>): BuyerProfile {
+  return {
+    ...INITIAL_BUYER_PROFILE,
+    ...raw,
+    name: cleanLegacyValue(raw.name),
+    email: cleanLegacyValue(raw.email),
+    phone: cleanLegacyValue(raw.phone),
+    lineDn: cleanLegacyValue(raw.lineDn),
+    lineId: cleanLegacyValue(raw.lineId),
+    address: raw.address || "",
+    image: raw.image || "",
+    selectedGo: raw.selectedGo === "GO 2" ? "GO 2" : "GO 1",
+    onboardingStatus: raw.onboardingStatus || "not_submitted",
+    isDemoAccount: false,
+  };
+}
+
+function readProfilesByEmail(): Record<string, BuyerProfile> {
   try {
-    localStorage.removeItem("ceciz_logged_in");
-    localStorage.removeItem("ceciz_oauth_pending");
-    localStorage.removeItem("ceciz_buyer_profile");
-    localStorage.removeItem("ceciz_saved_onboarding");
-    localStorage.removeItem("ceciz_profiles_by_email");
-    const keysToDelete: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith("ceciz_go_")) keysToDelete.push(k);
+    const raw = localStorage.getItem(PROFILES_BY_EMAIL_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, Partial<BuyerProfile>>;
+    const out: Record<string, BuyerProfile> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (k && !LEGACY_FAKE_STRINGS.has(k)) {
+        out[k.toLowerCase()] = sanitizeStoredProfile(v);
+      }
     }
-    for (const k of keysToDelete) {
-      localStorage.removeItem(k);
-    }
+    return out;
   } catch {
-    // Ignore storage access errors
+    return {};
   }
 }
 
-function mapLineGroupToLabel(group?: LineGroupType | null): "GO 1" | "GO 2" | "" {
-  if (group === "GO_1") return "GO 1";
-  if (group === "GO_2") return "GO 2";
-  return "";
+function saveProfileForEmail(profileToSave: BuyerProfile) {
+  if (profileToSave.onboardingStatus !== "approved") return;
+  try {
+    localStorage.setItem(SAVED_ONBOARDING_KEY, JSON.stringify(profileToSave));
+    if (profileToSave.email) {
+      const map = readProfilesByEmail();
+      map[profileToSave.email.toLowerCase()] = profileToSave;
+      localStorage.setItem(PROFILES_BY_EMAIL_KEY, JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
-export function mapSelectedGoToLineGroup(selectedGo: "GO 1" | "GO 2"): LineGroupType {
-  return selectedGo === "GO 2" ? "GO_2" : "GO_1";
+function readSavedOnboarding(): BuyerProfile | null {
+  try {
+    const raw = localStorage.getItem(SAVED_ONBOARDING_KEY);
+    if (!raw) return null;
+    return sanitizeStoredProfile(JSON.parse(raw) as Partial<BuyerProfile>);
+  } catch {
+    return null;
+  }
 }
 
 interface BuyerContextType {
@@ -66,19 +96,37 @@ interface BuyerContextType {
   hasBackendSession: boolean;
   isLoggedIn: boolean;
   isAuthLoading: boolean;
-  authAccessError: { status: number; message: string } | null;
+  orders: Order[];
+  taxBills: TaxBill[];
+  paymentRecords: PaymentRecord[];
+  shipments: ShipmentTracking[];
+  selectedOrderId: string | null;
+  selectedTaxBillId: string | null;
+  isUploadModalOpen: boolean;
+  isOrderDetailModalOpen: boolean;
   toastMessage: string | null;
-  logout: () => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  loginAsDemo: () => void;
+  logout: () => void;
   submitOnboarding: (data: {
-    name: string;
+    lineDn: string;
     lineId: string;
     phone?: string;
     address?: string;
     selectedGo: "GO 1" | "GO 2";
   }) => Promise<void>;
-  updateProfile: (payload: UpdateBuyerProfilePayload) => Promise<void>;
-  isUpdatingProfile: boolean;
+  adminApproveOnboarding: () => void;
+  setSelectedOrderId: (id: string | null) => void;
+  setSelectedTaxBillId: (id: string | null) => void;
+  openUploadModal: (taxBillId?: string) => void;
+  closeUploadModal: () => void;
+  openOrderDetailModal: (orderId: string) => void;
+  closeOrderDetailModal: () => void;
+  submitTaxPaymentProof: (
+    taxBillId: string,
+    method: string,
+    proofUrl: string
+  ) => { success: boolean; message: string };
+  updateProfile: (updated: Partial<BuyerProfile>) => void;
   showToast: (msg: string) => void;
 }
 
@@ -93,194 +141,455 @@ export function BuyerProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem("ceciz_lang");
   }, []);
 
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.has("auth_callback")) {
-      params.delete("auth_callback");
-      localStorage.removeItem("ceciz_oauth_pending");
-      const newSearch = params.toString();
-      const newUrl = `${window.location.pathname}${newSearch ? `?${newSearch}` : ""}${window.location.hash}`;
-      window.history.replaceState({}, "", newUrl);
+  const [isSigningOut, setIsSigningOut] = React.useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (
+        params.get("auth_callback") === "google" ||
+        localStorage.getItem("ceciz_oauth_pending") === "true"
+      ) {
+        sessionStorage.removeItem("ceciz_signed_out");
+        return false;
+      }
+      return sessionStorage.getItem("ceciz_signed_out") === "true";
     }
-  }, []);
+    return false;
+  });
 
-  const {
-    data: sessionData,
-    isPending: isSessionPending,
-    refetch: refetchSession,
-  } = useAuthSessionQuery(true);
-  const hasBackendSession = Boolean(sessionData?.user);
-  const sessionRole = sessionData?.user?.role;
-  const isWrongRole = Boolean(sessionData?.user && sessionRole && sessionRole !== "BUYER");
+  // TanStack Query: Cek session Better Auth & profil asli dari ceciz-backend
+  const { data: sessionData, isPending: isSessionPending } = useAuthSessionQuery(!isSigningOut);
+  const hasBackendSession = !isSigningOut && Boolean(sessionData?.user);
 
-  const {
-    data: backendProfile,
-    isPending: isProfilePending,
-    error: profileError,
-    refetch: refetchBackendProfile,
-  } = useBuyerProfileQuery(hasBackendSession && !isWrongRole);
-
+  const { data: backendProfile, isPending: isProfilePending } = useBuyerProfileQuery(
+    hasBackendSession
+  );
   const updateProfileMutation = useUpdateBuyerProfileMutation();
   const completeOnboardingMutation = useCompleteOnboardingMutation();
   const signOutMutation = useSignOutMutation();
 
+  const [localProfile, setProfile] = React.useState<BuyerProfile>(() => {
+    const saved = localStorage.getItem("ceciz_buyer_profile");
+    if (saved) {
+      try {
+        const parsed = sanitizeStoredProfile(JSON.parse(saved) as Partial<BuyerProfile>);
+        if (parsed.onboardingStatus === "approved") {
+          saveProfileForEmail(parsed);
+        }
+        return parsed;
+      } catch {
+        return readSavedOnboarding() || INITIAL_BUYER_PROFILE;
+      }
+    }
+    return readSavedOnboarding() || INITIAL_BUYER_PROFILE;
+  });
+
+  const [isLocalLoggedIn, setIsLocalLoggedIn] = React.useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const isOAuthCallback =
+        params.get("auth_callback") === "google" ||
+        localStorage.getItem("ceciz_oauth_pending") === "true";
+
+      if (isOAuthCallback) {
+        sessionStorage.removeItem("ceciz_signed_out");
+        localStorage.removeItem("ceciz_oauth_pending");
+        localStorage.setItem("ceciz_logged_in", "true");
+        if (params.has("auth_callback")) {
+          params.delete("auth_callback");
+          const newSearch = params.toString();
+          const newUrl = `${window.location.pathname}${newSearch ? `?${newSearch}` : ""}${window.location.hash}`;
+          window.history.replaceState({}, "", newUrl);
+        }
+        return true;
+      }
+    }
+    return localStorage.getItem("ceciz_logged_in") === "true";
+  });
+
+  // Sinkronkan data lokal (misal "kiko") ke ceciz-backend jika sebelumnya belum tersimpan di DB
+  const syncedOnceRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!hasBackendSession || !backendProfile || syncedOnceRef.current) return;
+    const dbLine = backendProfile.idLine || backendProfile.id_line || backendProfile.lineId;
+    if (!dbLine && localProfile.lineId && localProfile.name) {
+      syncedOnceRef.current = true;
+      updateProfileMutation.mutate({
+        name: localProfile.name,
+        idLine: localProfile.lineId,
+        contact: localProfile.phone || undefined,
+        address: localProfile.address || undefined,
+      });
+      if (localProfile.onboardingStatus === "approved") {
+        completeOnboardingMutation.mutate();
+      }
+    }
+  }, [
+    hasBackendSession,
+    backendProfile,
+    localProfile,
+    updateProfileMutation,
+    completeOnboardingMutation,
+  ]);
+
+  // Gabungkan data profil dari ceciz-backend + cache akun yang pernah onboarding
+  const profile = React.useMemo<BuyerProfile>(() => {
+    const realEmail =
+      backendProfile?.email || sessionData?.user?.email || localProfile.email || "";
+
+    const knownByEmail = realEmail
+      ? readProfilesByEmail()[realEmail.toLowerCase()]
+      : undefined;
+    const savedFallback = readSavedOnboarding();
+
+    const savedGoForEmail = realEmail
+      ? (localStorage.getItem(`ceciz_go_${realEmail}`) as "GO 1" | "GO 2" | null)
+      : null;
+
+    if (!sessionData?.user && !backendProfile) {
+      const base =
+        localProfile.onboardingStatus === "approved"
+          ? localProfile
+          : knownByEmail || savedFallback || localProfile;
+      return {
+        ...base,
+        email: realEmail || base.email,
+        selectedGo: savedGoForEmail || base.selectedGo || "GO 1",
+      };
+    }
+
+    const cachedAccount =
+      knownByEmail ||
+      (localProfile.email && realEmail && localProfile.email.toLowerCase() === realEmail.toLowerCase()
+        ? localProfile
+        : !localProfile.email && localProfile.onboardingStatus === "approved"
+          ? localProfile
+          : savedFallback && (!savedFallback.email || savedFallback.email.toLowerCase() === realEmail.toLowerCase())
+            ? savedFallback
+            : null);
+
+    const dbLine =
+      backendProfile?.idLine || backendProfile?.id_line || backendProfile?.lineId || "";
+    const dbPhone = backendProfile?.contact || backendProfile?.phone || "";
+    const dbAddress = backendProfile?.address || "";
+
+    const onboardedInDb = Boolean(
+      backendProfile?.isOnboarded ||
+        backendProfile?.is_onboarded ||
+        backendProfile?.hasOnboarded ||
+        backendProfile?.has_onboarded ||
+        backendProfile?.hasCompletedOnboarding ||
+        backendProfile?.has_completed_onboarding ||
+        backendProfile?.onboarded ||
+        backendProfile?.onboardingCompleted ||
+        backendProfile?.onboarding_completed ||
+        backendProfile?.onboardedAt ||
+        backendProfile?.onboarded_at ||
+        backendProfile?.onboardingCompletedAt ||
+        backendProfile?.onboarding_completed_at ||
+        dbLine ||
+        backendProfile?.onboardingStatus?.toLowerCase() === "approved" ||
+        backendProfile?.onboarding_status?.toLowerCase() === "approved" ||
+        cachedAccount?.onboardingStatus === "approved"
+    );
+
+    const resolvedName =
+      (cachedAccount?.onboardingStatus === "approved" && cachedAccount.name
+        ? cachedAccount.name
+        : "") ||
+      backendProfile?.name ||
+      sessionData?.user?.name ||
+      cachedAccount?.name ||
+      "";
+
+    return {
+      ...INITIAL_BUYER_PROFILE,
+      name: resolvedName,
+      email: realEmail,
+      phone: dbPhone || cachedAccount?.phone || "",
+      lineId: dbLine || cachedAccount?.lineId || "",
+      lineDn:
+        backendProfile?.lineDn ||
+        cachedAccount?.lineDn ||
+        resolvedName,
+      address: dbAddress || cachedAccount?.address || "",
+      image:
+        backendProfile?.image ||
+        sessionData?.user?.image ||
+        cachedAccount?.image ||
+        "",
+      selectedGo:
+        backendProfile?.selectedGo ||
+        savedGoForEmail ||
+        cachedAccount?.selectedGo ||
+        "GO 1",
+      onboardingStatus: onboardedInDb ? "approved" : "not_submitted",
+      isDemoAccount: false,
+    };
+  }, [localProfile, sessionData, backendProfile]);
+
+  const isLoggedIn = !isSigningOut && (hasBackendSession || isLocalLoggedIn);
+  const isAuthLoading =
+    !isSigningOut && (isSessionPending || (hasBackendSession && isProfilePending));
+
+  const [orders] = React.useState<Order[]>([]);
+  const [taxBills] = React.useState<TaxBill[]>([]);
+  const [paymentRecords] = React.useState<PaymentRecord[]>([]);
+  const [shipments] = React.useState<ShipmentTracking[]>([]);
+
+  const [selectedOrderId, setSelectedOrderId] = React.useState<string | null>(null);
+  const [selectedTaxBillId, setSelectedTaxBillId] = React.useState<string | null>(null);
+  const [isUploadModalOpen, setIsUploadModalOpen] = React.useState<boolean>(false);
+  const [isOrderDetailModalOpen, setIsOrderDetailModalOpen] = React.useState<boolean>(false);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!isLoggedIn) return;
+    localStorage.setItem("ceciz_buyer_profile", JSON.stringify(profile));
+    if (profile.onboardingStatus === "approved") {
+      saveProfileForEmail(profile);
+    }
+    if (profile.email && profile.selectedGo) {
+      localStorage.setItem(`ceciz_go_${profile.email}`, profile.selectedGo);
+    }
+  }, [profile, isLoggedIn]);
+
+  React.useEffect(() => {
+    localStorage.setItem("ceciz_logged_in", String(isLocalLoggedIn));
+  }, [isLocalLoggedIn]);
 
   const showToast = React.useCallback((msg: string) => {
     setToastMessage(msg);
-    window.setTimeout(() => {
+    setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 4500);
+    }, 4000);
   }, []);
 
-  // Handle session expiration (401 from /api/v1/buyer/me)
-  React.useEffect(() => {
-    if (profileError instanceof ApiError && profileError.status === 401) {
-      queryClient.setQueryData(buyerQueryKeys.session, null);
-      queryClient.setQueryData(buyerQueryKeys.profile, null);
-    }
-  }, [profileError, queryClient]);
+  const loginAsDemo = React.useCallback(() => {
+    sessionStorage.removeItem("ceciz_signed_out");
+    setIsSigningOut(false);
+    setIsLocalLoggedIn(true);
+    showToast("Berhasil masuk ke portal buyer.");
+  }, [showToast]);
 
-  const authAccessError = React.useMemo(() => {
-    if (isWrongRole) {
-      return {
-        status: 403,
-        message:
-          "Akun ini bukan akun Buyer. Portal ini khusus untuk role BUYER.",
-      };
-    }
-    if (profileError instanceof ApiError && profileError.status === 403) {
-      return {
-        status: 403,
-        message: profileError.message || "Akses akun Buyer ditolak atau dinonaktifkan.",
-      };
-    }
-    return null;
-  }, [isWrongRole, profileError]);
-
-  const profile = React.useMemo<BuyerProfile>(() => {
-    if (!backendProfile) {
-      if (!sessionData?.user) return EMPTY_PROFILE;
-      return {
-        ...EMPTY_PROFILE,
-        id: sessionData.user.id,
-        name: sessionData.user.name || "",
-        email: sessionData.user.email || "",
-        image: sessionData.user.image || "",
-        role: sessionData.user.role || "BUYER",
-        isOnboarded: Boolean(sessionData.user.isOnboarded),
-        approvalStatus: sessionData.user.approvalStatus || "PENDING",
-      };
+  const logout = React.useCallback(() => {
+    // Simpan profil yang sudah approved sebelum menghapus sesi aktif
+    if (profile.onboardingStatus === "approved") {
+      saveProfileForEmail(profile);
     }
 
-    return {
-      id: backendProfile.id,
-      name: backendProfile.name || "",
-      email: backendProfile.email || "",
-      phone: backendProfile.contact || "",
-      lineId: backendProfile.idLine || "",
-      lineGroup: backendProfile.lineGroup ?? null,
-      selectedGo: mapLineGroupToLabel(backendProfile.lineGroup),
-      address: backendProfile.address || "",
-      image: backendProfile.image || "",
-      role: backendProfile.role || "BUYER",
-      isOnboarded: Boolean(backendProfile.isOnboarded),
-      approvalStatus: backendProfile.approvalStatus || "PENDING",
-      approvalRejectReason: backendProfile.approvalRejectReason ?? null,
-      approvalSubmittedAt: backendProfile.approvalSubmittedAt ?? null,
-      approvedAt: backendProfile.approvedAt ?? null,
-      createdAt: backendProfile.createdAt ?? null,
-    };
-  }, [backendProfile, sessionData]);
+    // Matikan sesi aktif secara sinkron agar router langsung kembali ke Landing Page (/login)
+    // tanpa pernah lompat ke /onboarding
+    sessionStorage.setItem("ceciz_signed_out", "true");
+    setIsSigningOut(true);
+    setIsLocalLoggedIn(false);
+    localStorage.removeItem("ceciz_logged_in");
+    localStorage.removeItem("ceciz_oauth_pending");
+    localStorage.removeItem("ceciz_buyer_profile");
 
-  const isExpired = profileError instanceof ApiError && profileError.status === 401;
-  const isLoggedIn = hasBackendSession && !isExpired;
-  const isAuthLoading =
-    isSessionPending || (hasBackendSession && !isWrongRole && isProfilePending && !profileError);
+    void queryClient.cancelQueries();
+    queryClient.setQueryData(buyerQueryKeys.session, null);
+    queryClient.setQueryData(buyerQueryKeys.profile, null);
 
-  const logout = React.useCallback(async () => {
-    clearLegacyBuyerStorage();
-    try {
-      await signOutMutation.mutateAsync();
-    } catch {
-      // Even if remote signout fails, clear client state cleanly
-    }
-    await queryClient.cancelQueries();
-    queryClient.clear();
+    signOutMutation.mutate(undefined, {
+      onSettled: () => {
+        queryClient.clear();
+      },
+    });
+
     showToast("Anda telah keluar dari akun.");
-  }, [queryClient, signOutMutation, showToast]);
-
-  const refreshProfile = React.useCallback(async () => {
-    await refetchSession();
-    if (hasBackendSession && !isWrongRole) {
-      await refetchBackendProfile();
-    }
-  }, [hasBackendSession, isWrongRole, refetchBackendProfile, refetchSession]);
+  }, [profile, queryClient, signOutMutation, showToast]);
 
   const submitOnboarding = React.useCallback(
     async (data: {
-      name: string;
+      lineDn: string;
       lineId: string;
       phone?: string;
       address?: string;
       selectedGo: "GO 1" | "GO 2";
     }) => {
-      await updateProfileMutation.mutateAsync({
-        name: data.name.trim(),
-        idLine: data.lineId.trim(),
-        lineGroup: mapSelectedGoToLineGroup(data.selectedGo),
-        contact: data.phone?.trim() || null,
-        address: data.address?.trim() || null,
-      });
-      await completeOnboardingMutation.mutateAsync();
-      await refetchBackendProfile();
-      showToast("Data pendaftaran buyer berhasil disimpan! Menunggu verifikasi Admin.");
+      sessionStorage.removeItem("ceciz_signed_out");
+      setIsSigningOut(false);
+
+      const currentEmail = backendProfile?.email || sessionData?.user?.email || profile.email || "";
+      if (currentEmail) {
+        localStorage.setItem(`ceciz_go_${currentEmail}`, data.selectedGo);
+      }
+
+      const nextProfile: BuyerProfile = {
+        ...profile,
+        email: currentEmail,
+        name: data.lineDn,
+        lineDn: data.lineDn,
+        lineId: data.lineId,
+        phone: data.phone ?? profile.phone,
+        address: data.address ?? profile.address,
+        selectedGo: data.selectedGo,
+        onboardingStatus: "approved",
+        isDemoAccount: false,
+      };
+
+      setIsLocalLoggedIn(true);
+      setProfile(nextProfile);
+      saveProfileForEmail(nextProfile);
+
+      if (hasBackendSession) {
+        try {
+          await updateProfileMutation.mutateAsync({
+            name: data.lineDn,
+            idLine: data.lineId,
+            contact: data.phone,
+            address: data.address,
+          });
+          await completeOnboardingMutation.mutateAsync();
+        } catch {
+          // Tetap lanjutkan jika field opsional diabaikan server
+        }
+      }
+
+      showToast("Pendaftaran akun buyer berhasil disimpan!");
     },
-    [completeOnboardingMutation, refetchBackendProfile, showToast, updateProfileMutation]
+    [
+      backendProfile,
+      sessionData,
+      profile,
+      hasBackendSession,
+      updateProfileMutation,
+      completeOnboardingMutation,
+      showToast,
+    ]
   );
+
+  const adminApproveOnboarding = React.useCallback(() => {
+    sessionStorage.removeItem("ceciz_signed_out");
+    setIsSigningOut(false);
+    setIsLocalLoggedIn(true);
+    setProfile((prev) => {
+      const updated: BuyerProfile = { ...prev, onboardingStatus: "approved" };
+      saveProfileForEmail(updated);
+      return updated;
+    });
+    if (hasBackendSession) {
+      completeOnboardingMutation.mutate();
+    }
+    showToast("Akun berhasil diaktifkan!");
+  }, [hasBackendSession, completeOnboardingMutation, showToast]);
+
+  const openUploadModal = React.useCallback((taxBillId?: string) => {
+    if (taxBillId) {
+      setSelectedTaxBillId(taxBillId);
+    }
+    setIsUploadModalOpen(true);
+  }, []);
+
+  const closeUploadModal = React.useCallback(() => {
+    setIsUploadModalOpen(false);
+  }, []);
+
+  const openOrderDetailModal = React.useCallback((orderId: string) => {
+    setSelectedOrderId(orderId);
+    setIsOrderDetailModalOpen(true);
+  }, []);
+
+  const closeOrderDetailModal = React.useCallback(() => {
+    setIsOrderDetailModalOpen(false);
+  }, []);
+
+  const submitTaxPaymentProof = React.useCallback(() => {
+    closeUploadModal();
+    showToast("Bukti pembayaran berhasil diunggah! Menunggu verifikasi admin.");
+    return {
+      success: true,
+      message: "Bukti pembayaran berhasil diunggah.",
+    };
+  }, [closeUploadModal, showToast]);
 
   const updateProfile = React.useCallback(
-    async (payload: UpdateBuyerProfilePayload) => {
-      try {
-        await updateProfileMutation.mutateAsync(payload);
-        showToast("Profil berhasil diperbarui ke database.");
-      } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : "Gagal memperbarui profil ke server.";
-        showToast(msg);
-        throw err;
+    (updated: Partial<BuyerProfile>) => {
+      setProfile((prev) => {
+        const next: BuyerProfile = { ...prev, ...updated };
+        if (next.onboardingStatus === "approved") {
+          saveProfileForEmail(next);
+        }
+        return next;
+      });
+
+      if (hasBackendSession) {
+        updateProfileMutation.mutate(
+          {
+            name: updated.name,
+            contact: updated.phone,
+            idLine: updated.lineId,
+            address: updated.address,
+          },
+          {
+            onSuccess: () => {
+              showToast("Profil berhasil diperbarui ke database.");
+            },
+            onError: (err) => {
+              showToast(err.message || "Gagal memperbarui profil ke server.");
+            },
+          }
+        );
+      } else {
+        showToast("Profil berhasil diperbarui.");
       }
     },
-    [showToast, updateProfileMutation]
+    [hasBackendSession, updateProfileMutation, showToast]
   );
 
-  const value = React.useMemo<BuyerContextType>(
+  const value = React.useMemo(
     () => ({
       profile,
-      hasBackendSession: isLoggedIn && !authAccessError,
+      hasBackendSession,
       isLoggedIn,
       isAuthLoading,
-      authAccessError,
+      orders,
+      taxBills,
+      paymentRecords,
+      shipments,
+      selectedOrderId,
+      selectedTaxBillId,
+      isUploadModalOpen,
+      isOrderDetailModalOpen,
       toastMessage,
+      loginAsDemo,
       logout,
-      refreshProfile,
       submitOnboarding,
+      adminApproveOnboarding,
+      setSelectedOrderId,
+      setSelectedTaxBillId,
+      openUploadModal,
+      closeUploadModal,
+      openOrderDetailModal,
+      closeOrderDetailModal,
+      submitTaxPaymentProof,
       updateProfile,
-      isUpdatingProfile: updateProfileMutation.isPending,
       showToast,
     }),
     [
       profile,
+      hasBackendSession,
       isLoggedIn,
-      authAccessError,
       isAuthLoading,
+      orders,
+      taxBills,
+      paymentRecords,
+      shipments,
+      selectedOrderId,
+      selectedTaxBillId,
+      isUploadModalOpen,
+      isOrderDetailModalOpen,
       toastMessage,
+      loginAsDemo,
       logout,
-      refreshProfile,
       submitOnboarding,
+      adminApproveOnboarding,
+      openUploadModal,
+      closeUploadModal,
+      openOrderDetailModal,
+      closeOrderDetailModal,
+      submitTaxPaymentProof,
       updateProfile,
-      updateProfileMutation.isPending,
       showToast,
     ]
   );

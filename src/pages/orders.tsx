@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AppShell, EmptyState, ErrorState, OrderCard, PageHeader } from "@/components/buyer-ui";
+import { AppShell, EmptyState, OrderCard, PageHeader } from "@/components/buyer-ui";
 import { OpenBatchesSection } from "@/components/open-batches-section";
 import {
   Select,
@@ -8,35 +8,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  mergeOrderWithTracking,
-  useBuyerOrdersQuery,
-  useBuyerTrackingQuery,
-} from "@/hooks/use-buyer-queries";
+import { useBuyerOrdersQuery } from "@/hooks/use-buyer-queries";
 
 export function OrdersPage() {
   const [country, setCountry] = useState("all");
   const [status, setStatus] = useState("active");
 
-  const {
-    data: orders = [],
-    isLoading,
-    isError,
-    error,
-    refetch,
-  } = useBuyerOrdersQuery();
-  const { data: trackingList = [] } = useBuyerTrackingQuery();
+  const { data: orders = [], isLoading } = useBuyerOrdersQuery();
 
-  const trackingByBatch = new Map(trackingList.map((t) => [t.batchId, t]));
-  const enrichedOrders = orders.map((o) => mergeOrderWithTracking(o, trackingByBatch));
-
-  const data = enrichedOrders.filter(
+  const data = orders.filter(
     (o) =>
       (country === "all" || o.country === country) &&
-      (status === "all" ||
-        (status === "active"
-          ? o.status !== "Completed" && o.status !== "Cancelled"
-          : o.status === status))
+      (status === "all" || (status === "active" ? o.status !== "Completed" : o.status === status))
   );
 
   return (
@@ -67,24 +50,16 @@ export function OrdersPage() {
           <SelectContent>
             <SelectItem value="active">Active orders</SelectItem>
             <SelectItem value="all">All status</SelectItem>
-            <SelectItem value="Ordered">PO / Ordered</SelectItem>
-            <SelectItem value="On Seller Hand">On Seller Hand</SelectItem>
-            <SelectItem value="Arrived WH Luar">Arrived WH Luar</SelectItem>
+            <SelectItem value="Ordered">Ordered</SelectItem>
+            <SelectItem value="Arrived Warehouse">At warehouse</SelectItem>
             <SelectItem value="OTW Indonesia">OTW Indonesia</SelectItem>
-            <SelectItem value="Arrived Indonesia">Arrived WH INA</SelectItem>
-            <SelectItem value="Bisa di CO">Bisa di CO</SelectItem>
+            <SelectItem value="Arrived Indonesia">Arrived Indonesia</SelectItem>
             <SelectItem value="Completed">Completed</SelectItem>
-            <SelectItem value="Cancelled">Cancelled</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      {isError ? (
-        <ErrorState
-          message={error instanceof Error ? error.message : undefined}
-          onRetry={() => void refetch()}
-        />
-      ) : isLoading ? (
+      {isLoading ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, idx) => (
             <div

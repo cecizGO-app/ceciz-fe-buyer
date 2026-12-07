@@ -1,64 +1,27 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import { AlarmClock, ArrowLeft, Bell, FileText, Receipt, Truck, WalletCards } from "lucide-react";
-import { AppShell, EmptyState, ErrorState, PageHeader } from "@/components/buyer-ui";
+import { AppShell, EmptyState, PageHeader } from "@/components/buyer-ui";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   useBuyerNotificationsQuery,
   useMarkAllNotificationsReadMutation,
   useMarkNotificationReadMutation,
-  type NormalizedNotification,
 } from "@/hooks/use-buyer-queries";
 
-function getNotificationIcon(type: string) {
-  const upper = type.toUpperCase();
-  if (upper.startsWith("TAX")) return Receipt;
-  if (upper.startsWith("TRACKING") || upper === "CHECKOUT_REMINDER") return Truck;
-  if (upper.startsWith("PAYMENT")) return WalletCards;
-  if (upper.includes("OVERDUE") || upper.includes("LATE")) return AlarmClock;
-  if (upper.startsWith("INVOICE")) return FileText;
-  return Bell;
-}
-
-function getNotificationTarget(n: NormalizedNotification): string | null {
-  const upper = n.type.toUpperCase();
-  if (upper.startsWith("TAX")) return "/invoices";
-  if (upper.startsWith("PAYMENT") || upper.startsWith("INVOICE")) return "/payments";
-  if (upper.startsWith("TRACKING") || upper === "CHECKOUT_REMINDER") return "/tracking";
-  return null;
-}
+const icons = {
+  invoice: FileText,
+  tracking: Truck,
+  payment: WalletCards,
+  tax: Receipt,
+  late: AlarmClock,
+};
 
 export function NotificationsPage() {
-  const navigate = useNavigate();
-  const [readFilter, setReadFilter] = useState<"all" | "false" | "true">("all");
-  const {
-    data: notifs = [],
-    isLoading,
-    isError,
-    error,
-    refetch,
-  } = useBuyerNotificationsQuery(readFilter === "all" ? undefined : { is_read: readFilter });
+  const { data: notifs = [], isLoading } = useBuyerNotificationsQuery();
   const markReadMutation = useMarkNotificationReadMutation();
   const markAllReadMutation = useMarkAllNotificationsReadMutation();
 
   const hasUnread = notifs.some((n) => n.unread);
-
-  const handleNotificationClick = (n: NormalizedNotification) => {
-    if (n.unread) {
-      markReadMutation.mutate(n.id);
-    }
-    const target = getNotificationTarget(n);
-    if (target) {
-      navigate(target);
-    }
-  };
 
   return (
     <AppShell>
@@ -73,41 +36,21 @@ export function NotificationsPage() {
         title="Notifications"
         description="Notifikasi terbaru seputar batch, invoice, verifikasi pembayaran, dan tracking dari Admin."
         action={
-          <div className="flex items-center gap-2">
-            <Select
-              value={readFilter}
-              onValueChange={(v) => setReadFilter(v as "all" | "false" | "true")}
+          hasUnread ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={markAllReadMutation.isPending}
+              onClick={() => markAllReadMutation.mutate()}
+              className="font-bold cursor-pointer"
             >
-              <SelectTrigger className="h-9 w-36 bg-white text-xs font-semibold">
-                <SelectValue placeholder="Filter" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua</SelectItem>
-                <SelectItem value="false">Belum dibaca</SelectItem>
-                <SelectItem value="true">Sudah dibaca</SelectItem>
-              </SelectContent>
-            </Select>
-            {hasUnread && (
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={markAllReadMutation.isPending}
-                onClick={() => markAllReadMutation.mutate()}
-                className="font-bold cursor-pointer"
-              >
-                Mark all read
-              </Button>
-            )}
-          </div>
+              Mark all read
+            </Button>
+          ) : undefined
         }
       />
 
-      {isError ? (
-        <ErrorState
-          message={error instanceof Error ? error.message : undefined}
-          onRetry={() => void refetch()}
-        />
-      ) : isLoading ? (
+      {isLoading ? (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, idx) => (
             <div
@@ -119,16 +62,17 @@ export function NotificationsPage() {
       ) : notifs.length > 0 ? (
         <div className="space-y-3">
           {notifs.map((n) => {
-            const Icon = getNotificationIcon(n.type);
-            const target = getNotificationTarget(n);
+            const Icon = icons[n.type as keyof typeof icons] ?? Bell;
             return (
               <article
                 key={n.id}
-                onClick={() => handleNotificationClick(n)}
+                onClick={() => {
+                  if (n.unread) {
+                    markReadMutation.mutate(n.id);
+                  }
+                }}
                 className={`relative grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-xl border bg-card p-4 shadow-card transition ${
-                  n.unread || target
-                    ? "border-primary/40 bg-card cursor-pointer hover:border-primary"
-                    : "border-border"
+                  n.unread ? "border-primary/40 bg-card cursor-pointer" : "border-border"
                 }`}
               >
                 {n.unread && (
